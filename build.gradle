@@ -83,7 +83,7 @@ dependencies {
     implementation 'com.github.ben-manes.caffeine:caffeine'
     implementation 'net.javacrumbs.shedlock:shedlock-spring:7.11.0'
     implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.11.0'
-    implementation 'com.graphql-java:graphql-java-extended-scalars:24.0'
+    implementation 'com.graphql-java:graphql-java-extended-scalars:24.1'
     implementation 'io.micrometer:context-propagation:1.2.1'
     implementation 'org.springframework.ai:spring-ai-starter-mcp-server-webmvc'
     implementation 'org.springaicommunity:mcp-server-security:0.1.14'
@@ -104,7 +104,7 @@ dependencies {
     integrationTestImplementation 'org.springframework.boot:spring-boot-testcontainers'
     integrationTestImplementation 'org.testcontainers:testcontainers-junit-jupiter'
     integrationTestImplementation 'org.testcontainers:testcontainers-mysql'
-    integrationTestImplementation 'com.github.dasniko:testcontainers-keycloak:4.4.0'
+    integrationTestImplementation 'com.github.dasniko:testcontainers-keycloak:4.4.1'
 
     runtimeOnly 'com.mysql:mysql-connector-j'
     if (System.getProperty("os.name").toLowerCase().contains("mac") && System.getProperty("os.arch").toLowerCase().contains("aarch64")) {
