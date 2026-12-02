@@ -77,6 +77,21 @@ class AlbumKindServiceTest {
     }
 
     @Test
+    void anImportReadsTheKindsButCannotChangeThem() {
+        when(callerService.current()).thenReturn(TestCallers.importer());
+
+        assertThat(service.kinds()).extracting(AlbumKindDto::nameEn).containsExactly("Show", "Studio");
+        assertThatThrownBy(() -> service.create(new AlbumKindInput("Trailer", "Trailer"))).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void aCallerWithNoAccessCannotReadTheKinds() {
+        when(callerService.current()).thenReturn(TestCallers.noAccess());
+
+        assertThatThrownBy(() -> service.kinds()).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void listenersReadTheKindsInOrderButCannotChangeThem() {
         when(callerService.current()).thenReturn(TestCallers.listener());
 

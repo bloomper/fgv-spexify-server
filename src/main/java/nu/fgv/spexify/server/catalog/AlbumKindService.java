@@ -72,7 +72,7 @@ public class AlbumKindService {
 
     @Transactional(readOnly = true)
     public List<AlbumKindDto> kinds() {
-        callerService.current().requireUser();
+        callerService.current().requireUserOrImport();
         return repository.findAllByOrderByPositionAscIdAsc().stream().map(AlbumKindService::toDto).toList();
     }
 

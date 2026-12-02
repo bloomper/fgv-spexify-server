@@ -86,6 +86,15 @@ public record Caller(String subject, String username, @Nullable String displayNa
         }
     }
 
+    /**
+     * For what an import reads to name things the way the application does (its kinds): a user, or an import's service account.
+     */
+    public void requireUserOrImport() {
+        if (!isUser() && !isImport()) {
+            throw new AccessDeniedException("USER or IMPORT required");
+        }
+    }
+
     public void requireEditor() {
         if (!isEditor()) {
             throw new AccessDeniedException("EDITOR required");
