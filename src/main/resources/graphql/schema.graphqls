@@ -18,7 +18,7 @@ type Query {
     track(id: ID!): Track
     "USER. The most recently published albums."
     recentAlbums(limit: Int = 12): [Album!]!
-    "USER. The album kinds, in order; the first is the default."
+    "USER, or IMPORT. The album kinds, in order; the first is the default."
     albumKinds: [AlbumKind!]!
     "USER. The album media (LP, EP, CD, digital …), in order."
     albumMedia: [AlbumMedium!]!
