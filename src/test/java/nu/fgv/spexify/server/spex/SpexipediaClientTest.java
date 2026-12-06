@@ -23,11 +23,13 @@ import org.junit.jupiter.api.Test;
 import org.springframework.graphql.client.HttpSyncGraphQlClient;
 import org.springframework.web.client.RestClient;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.containing;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
@@ -69,13 +71,14 @@ class SpexipediaClientTest {
                 {"data": {"spexAll": [
                     {"id": "00000000-0000-7000-8000-000000000001", "year": "1975", "title": "Nobel", "revival": false, "retired": false,
                      "parent": null, "category": {"id": "00000000-0000-7000-8000-000000000003", "name": "Chalmersspexet"},
-                     "poster": {"pageJpegUrl": "https://spexipedia.test/media/images/x/page.jpg"}, "page": {"premiere": "1975-11-21"}},
+                     "poster": {"pageJpegUrl": "https://spexipedia.test/media/images/x/page.jpg", "svgUrl": "https://spexipedia.test/media/images/x/image.svg"}, "page": {"premiere": "1975-11-21"}},
                     {"id": "00000000-0000-7000-8000-000000000002", "year": "okänt", "title": "Nobel", "revival": true, "retired": true,
                      "parent": {"id": "00000000-0000-7000-8000-000000000001"}, "category": null, "poster": null}]}}""");
 
         assertThat(client.allSpex()).containsExactly(
-                new SpexDto(uuid(1), "Nobel", 1975, false, null, uuid(3), "Chalmersspexet", false, "https://spexipedia.test/media/images/x/page.jpg", "1975-11-21"),
-                new SpexDto(uuid(2), "Nobel", null, true, uuid(1), null, null, true, null, null));
+                new SpexDto(uuid(1), "Nobel", 1975, false, null, uuid(3), "Chalmersspexet", false, "https://spexipedia.test/media/images/x/page.jpg",
+                        "https://spexipedia.test/media/images/x/image.svg", "1975-11-21"),
+                new SpexDto(uuid(2), "Nobel", null, true, uuid(1), null, null, true, null, null, null));
     }
 
     @Test
@@ -123,14 +126,54 @@ class SpexipediaClientTest {
         assertThat(client.numberKinds()).containsExactly(new NumberKindDto(uuid(21), "Ouvertyr", "Overture", 0, false));
     }
 
+    private void svgPoster(final String svg, final String contentType) {
+        graphql("SpexById", """
+                {"data": {"spex": {"id": "00000000-0000-7000-8000-000000000001", "year": "1975", "title": "Nobel", "revival": false,
+                    "retired": false, "parent": null, "category": null,
+                    "poster": {"pageJpegUrl": "%1$s/media/page.jpg", "svgUrl": "%1$s/media/image.svg"}}}}""".formatted(spexipedia.baseUrl()));
+        spexipedia.stubFor(get(urlEqualTo("/media/page.jpg")).willReturn(aResponse().withHeader("Content-Type", "image/jpeg").withBody(new byte[]{1, 2})));
+        spexipedia.stubFor(get(urlEqualTo("/media/image.svg")).willReturn(aResponse().withHeader("Content-Type", contentType).withBody(svg)));
+    }
+
+    @Test
+    void anSvgPosterIsPreferredButWhatCannotShowSvgGetsTheJpeg() {
+        svgPoster("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\"><rect width=\"1\" height=\"1\"/></svg>", "text/plain");
+
+        assertThat(client.poster(uuid(1), false)).hasValueSatisfying(poster -> {
+            assertThat(new String(poster.content(), StandardCharsets.UTF_8)).startsWith("<svg");
+            assertThat(poster.contentType()).isEqualTo("image/svg+xml");
+        });
+        assertThat(client.poster(uuid(1), true)).hasValueSatisfying(poster -> {
+            assertThat(poster.content()).containsExactly(1, 2);
+            assertThat(poster.contentType()).isEqualTo("image/jpeg");
+        });
+        // Only the first asked for the SVG
+        spexipedia.verify(1, getRequestedFor(urlEqualTo("/media/image.svg")));
+    }
+
+    @Test
+    void anSvgPosterThatBreaksTheSvgRulesOrCannotBeReadGivesTheJpeg() {
+        svgPoster("<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>", "image/svg+xml");
+        assertThat(client.poster(uuid(1), false)).hasValueSatisfying(poster -> assertThat(poster.contentType()).isEqualTo("image/jpeg"));
+
+        spexipedia.resetAll();
+        svgPoster("not an svg", "image/svg+xml");
+        assertThat(client.poster(uuid(1), false)).hasValueSatisfying(poster -> assertThat(poster.contentType()).isEqualTo("image/jpeg"));
+
+        spexipedia.resetAll();
+        svgPoster("", "image/svg+xml");
+        spexipedia.stubFor(get(urlEqualTo("/media/image.svg")).willReturn(aResponse().withStatus(404)));
+        assertThat(client.poster(uuid(1), false)).hasValueSatisfying(poster -> assertThat(poster.contentType()).isEqualTo("image/jpeg"));
+    }
+
     @Test
     void aPosterIsReadFromItsPublicAddressAndAMissingOneIsEmpty() {
         graphql("SpexById", """
                 {"data": {"spex": {"id": "00000000-0000-7000-8000-000000000001", "year": "1975", "title": "Nobel", "revival": false,
-                    "retired": false, "parent": null, "category": null, "poster": {"pageJpegUrl": "%s/media/p.jpg"}}}}""".formatted(spexipedia.baseUrl()));
+                    "retired": false, "parent": null, "category": null, "poster": {"pageJpegUrl": "%s/media/p.jpg", "svgUrl": null}}}}""".formatted(spexipedia.baseUrl()));
         spexipedia.stubFor(get(urlEqualTo("/media/p.jpg")).willReturn(aResponse().withHeader("Content-Type", "image/jpeg").withBody(new byte[]{1, 2})));
 
-        assertThat(client.poster(uuid(1))).hasValueSatisfying(poster -> {
+        assertThat(client.poster(uuid(1), false)).hasValueSatisfying(poster -> {
             assertThat(poster.content()).containsExactly(1, 2);
             assertThat(poster.contentType()).isEqualTo("image/jpeg");
         });
@@ -139,7 +182,8 @@ class SpexipediaClientTest {
         graphql("SpexById", """
                 {"data": {"spex": {"id": "00000000-0000-7000-8000-000000000001", "year": "1975", "title": "Nobel", "revival": false,
                     "retired": false, "parent": null, "category": null, "poster": null}}}""");
-        assertThat(client.poster(uuid(1))).isEmpty();
+        assertThat(client.poster(uuid(1), false)).isEmpty();
+        assertThat(client.poster(uuid(1), true)).isEmpty();
     }
 
     @Test

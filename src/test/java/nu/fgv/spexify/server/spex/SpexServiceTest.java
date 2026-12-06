@@ -163,9 +163,9 @@ class SpexServiceTest {
 
     @Test
     void aPosterIsEmptyWhileSpexipediaIsDown() {
-        when(client.poster(uuid(1))).thenThrow(new SpexipediaClient.SpexipediaCallException("down"));
+        when(client.poster(uuid(1), false)).thenThrow(new SpexipediaClient.SpexipediaCallException("down"));
 
-        assertThat(service.poster(uuid(1))).isEmpty();
+        assertThat(service.poster(uuid(1), false)).isEmpty();
     }
 
     @Test
@@ -189,6 +189,6 @@ class SpexServiceTest {
     }
 
     private static SpexDto premiere(final java.util.UUID id, final String date) {
-        return new SpexDto(id, "Spex", 2000, false, null, null, null, false, null, date);
+        return new SpexDto(id, "Spex", 2000, false, null, null, null, false, null, null, date);
     }
 }

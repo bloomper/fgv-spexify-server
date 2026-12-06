@@ -17,18 +17,28 @@
 package nu.fgv.spexify.server.spex;
 
 import nu.fgv.spexify.server.AbstractIntegrationTest;
+import nu.fgv.spexify.server.config.CacheConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.cache.CacheManager;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
+import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.containing;
+import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -51,6 +61,8 @@ class SpexipediaIntegrationTest extends AbstractIntegrationTest {
     @Autowired
     private SpexipediaSync sync;
     @Autowired
+    private CacheManager cacheManager;
+    @Autowired
     private java.time.Clock clock;
 
     private String albumId;
@@ -68,6 +80,35 @@ class SpexipediaIntegrationTest extends AbstractIntegrationTest {
                 .execute()
                 .path("trackCreate.id").entity(String.class).get();
         graphQl(EDITOR).document("mutation($id: ID!) { albumPublish(id: $id, published: true) { id } }").variable("id", albumId).execute();
+    }
+
+    @Test
+    void anAlbumWithoutACoverShowsTheSpexPosterAsSvgButItsJpegWhereARasterIsNeeded() {
+        final String svg = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 3\"><rect width=\"2\" height=\"3\"/></svg>";
+        final byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0};
+
+        SPEXIPEDIA.stubFor(post(urlEqualTo("/api/graphql"))
+                .withRequestBody(containing("SpexById"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("""
+                        {"data": {"spex": {"id": "%1$s", "year": "2024", "title": "Cleopatra", "revival": false, "retired": false,
+                                           "parent": null, "category": null,
+                                           "poster": {"pageJpegUrl": "%2$s/media/images/p/page.jpg", "svgUrl": "%2$s/media/images/p/image.svg"}}}}"""
+                        .formatted(SPEX_ID, SPEXIPEDIA.baseUrl()))));
+        SPEXIPEDIA.stubFor(get("/media/images/p/image.svg").willReturn(aResponse().withHeader("Content-Type", "image/svg+xml").withBody(svg)));
+        SPEXIPEDIA.stubFor(get("/media/images/p/page.jpg").willReturn(aResponse().withHeader("Content-Type", "image/jpeg").withBody(jpeg)));
+        Objects.requireNonNull(cacheManager.getCache(CacheConfig.SPEX_POSTERS)).clear();
+
+        final ResponseEntity<byte[]> cover = http().get().uri("/api/albums/{id}/cover", albumId)
+                .header(HttpHeaders.AUTHORIZATION, token(LISTENER)).retrieve().toEntity(byte[].class);
+        final ResponseEntity<byte[]> raster = http().get().uri("/api/albums/{id}/cover?raster=true", albumId)
+                .header(HttpHeaders.AUTHORIZATION, token(LISTENER)).retrieve().toEntity(byte[].class);
+
+        assertThat(cover.getHeaders().getContentType()).hasToString("image/svg+xml");
+        assertThat(cover.getHeaders().getFirst("X-Content-Type-Options")).isEqualTo("nosniff");
+        assertThat(cover.getHeaders().getFirst("Content-Security-Policy")).isEqualTo("default-src 'none'; style-src 'unsafe-inline'; sandbox");
+        assertThat(new String(Objects.requireNonNull(cover.getBody()), StandardCharsets.UTF_8)).isEqualTo(svg);
+        assertThat(raster.getHeaders().getContentType()).hasToString("image/jpeg");
+        assertThat(raster.getBody()).isEqualTo(jpeg);
     }
 
     private void linkToTheNumber() {

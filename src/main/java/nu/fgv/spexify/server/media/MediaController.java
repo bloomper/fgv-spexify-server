@@ -298,8 +298,9 @@ public class MediaController {
     }
 
     /**
-     * The album's own cover, else the main spex's poster from Spexipedia, else 404. With {@code raster}, an SVG cover is
-     * answered as a PNG drawn from it, for what cannot show SVG (the browsers' media controls).
+     * The album's own cover, else the main spex's poster from Spexipedia, else 404. With {@code raster}, for what cannot
+     * show SVG (the browsers' media controls), an SVG cover is answered as a PNG drawn from it and an SVG spex poster as
+     * Spexipedia's JPEG of it.
      */
     @GetMapping("/api/albums/{id}/cover")
     public ResponseEntity<?> cover(@PathVariable final UUID id, @RequestParam(defaultValue = "false") final boolean raster)
@@ -322,7 +323,7 @@ public class MediaController {
                         .body(new FileSystemResource(file));
             }
         }
-        return poster(album);
+        return poster(album, raster);
     }
 
     /**
@@ -331,12 +332,16 @@ public class MediaController {
      */
     @GetMapping("/api/albums/{id}/poster")
     public ResponseEntity<?> poster(@PathVariable final UUID id) {
-        return poster(catalogService.visibleAlbum(id));
+        return poster(catalogService.visibleAlbum(id), false);
     }
 
-    private ResponseEntity<?> poster(final Album album) {
+    /**
+     * The main spex's poster: as Spexipedia keeps it when it is an SVG, unless {@code raster}, then its JPEG. An SVG is
+     * served as {@code image/svg+xml}, sandboxed like an uploaded cover.
+     */
+    private ResponseEntity<?> poster(final Album album, final boolean raster) {
         if (album.mainSpex() != null) {
-            return spexService.poster(album.mainSpex().getId())
+            return spexService.poster(album.mainSpex().getId(), raster)
                     .<ResponseEntity<?>>map(poster -> ResponseEntity.ok()
                             .contentType(MediaType.parseMediaType(poster.contentType()))
                             .header(NOSNIFF_HEADER, NOSNIFF)
