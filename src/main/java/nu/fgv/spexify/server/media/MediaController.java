@@ -127,12 +127,13 @@ public class MediaController {
         return switch (extension) {
             case "png" -> MediaType.IMAGE_PNG;
             case "webp" -> MediaType.parseMediaType("image/webp");
+            case "gif" -> MediaType.IMAGE_GIF;
             default -> MediaType.IMAGE_JPEG;
         };
     }
 
     /**
-     * The extension for a JPEG, PNG or WebP image, by its first bytes, or null for anything else.
+     * The extension for a JPEG, PNG, WebP or GIF image, by its first bytes, or null for anything else.
      */
     static @org.jspecify.annotations.Nullable String imageExtension(final byte[] content) {
         if (content.length > 3 && (content[0] & 0xFF) == 0xFF && (content[1] & 0xFF) == 0xD8 && (content[2] & 0xFF) == 0xFF) {
@@ -144,6 +145,10 @@ public class MediaController {
         if (content.length > 12 && content[0] == 'R' && content[1] == 'I' && content[2] == 'F' && content[3] == 'F'
                 && content[8] == 'W' && content[9] == 'E' && content[10] == 'B' && content[11] == 'P') {
             return "webp";
+        }
+        if (content.length > 6 && content[0] == 'G' && content[1] == 'I' && content[2] == 'F' && content[3] == '8'
+                && (content[4] == '7' || content[4] == '9') && content[5] == 'a') {
+            return "gif";
         }
         return null;
     }

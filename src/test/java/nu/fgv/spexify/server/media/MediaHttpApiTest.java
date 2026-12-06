@@ -94,6 +94,7 @@ class MediaHttpApiTest extends AbstractApiTest {
 
     private static final byte[] AUDIO = {'f', 'L', 'a', 'C', 0, 0, 0, 34};
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13};
+    private static final byte[] GIF = {'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0, 0};
 
     private final PathParametersSnippet trackId = pathParameters(parameterWithName("id").description("The id of the track"));
     private final PathParametersSnippet albumId = pathParameters(parameterWithName("id").description("The id of the album"));
@@ -274,6 +275,34 @@ class MediaHttpApiTest extends AbstractApiTest {
     }
 
     @Test
+    void servesAGifCoverAsAGif() throws Exception {
+        album.setCoverExtension("gif");
+        when(catalogService.visibleAlbum(uuid(1))).thenReturn(album);
+
+        mockMvc
+                .perform(get("/api/albums/{id}/cover", uuid(1)).header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/gif"));
+    }
+
+    @Test
+    void uploadsAGifCover() throws Exception {
+        when(catalogService.albumCover(eq(uuid(1)), any(), eq("gif"))).thenReturn(albumDto(true));
+        when(catalogService.albumBackCover(eq(uuid(1)), any(), eq("gif"))).thenReturn(albumDto(true));
+
+        mockMvc
+                .perform(multipart("/api/albums/{id}/cover", uuid(1))
+                        .file(new MockMultipartFile("file", "cover.gif", "image/gif", GIF))
+                        .header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk());
+        mockMvc
+                .perform(multipart("/api/albums/{id}/back-cover", uuid(1))
+                        .file(new MockMultipartFile("file", "back.gif", "image/gif", GIF))
+                        .header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void uploadsAnAlbumsCover() throws Exception {
         when(catalogService.albumCover(eq(uuid(1)), any(), eq("png"))).thenReturn(albumDto(true));
 
@@ -287,7 +316,7 @@ class MediaHttpApiTest extends AbstractApiTest {
                         "album-cover-post",
                         preprocessResponse(prettyPrint()),
                         albumId,
-                        requestParts(partWithName("file").description("A JPEG, PNG or WebP image of at most 10 MB")),
+                        requestParts(partWithName("file").description("A JPEG, PNG, WebP or GIF image of at most 10 MB")),
                         secureRequestHeaders,
                         relaxedResponseFields(
                                 fieldWithPath("id").description("The id of the album"),
@@ -483,6 +512,9 @@ class MediaHttpApiTest extends AbstractApiTest {
         }
         assertThat(MediaController.imageExtension(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0})).isEqualTo("jpg");
         assertThat(MediaController.imageExtension("RIFF0000WEBPVP8 ".getBytes())).isEqualTo("webp");
+        assertThat(MediaController.imageExtension(GIF)).isEqualTo("gif");
+        assertThat(MediaController.imageExtension("GIF87a\u0001\u0000\u0001\u0000".getBytes())).isEqualTo("gif");
+        assertThat(MediaController.imageExtension("GIF8".getBytes())).isNull();
     }
 
     @Test

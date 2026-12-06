@@ -39,7 +39,7 @@ operation::album-poster-get[snippets='security,path-parameters,request-headers,h
 == Cover upload
 
 Replaces the album's cover.
-The image type is read from the file, not from its name; anything but JPEG, PNG and WebP is `400 Bad Request`.
+The image type is read from the file, not from its name; anything but JPEG, PNG, WebP and GIF is `400 Bad Request`.
 The answer is the album, as in GraphQL.
 
 operation::album-cover-post[snippets='security,path-parameters,request-parts,request-headers,http-request,response-fields,http-response']
