@@ -25,16 +25,17 @@ import java.io.IOException;
 
 /**
  * What an album's cover may be, and how it is stored. A cover is uploaded or imported as JPEG, PNG, WebP, GIF, TIFF,
- * HEIC/HEIF or SVG, read from the content; it is stored as JPEG, PNG, WebP or GIF only, since browsers, Spexipedia's
- * pages and Subsonic clients (through Navidrome, which finds {@code cover.<ext>} beside the tracks) show those: a TIFF
- * as PNG, a HEIC/HEIF as JPEG, and an SVG drawn as a PNG after {@link SafeSvg} has found it free of script and
- * external references.
+ * HEIC/HEIF or SVG, read from the content. JPEG, PNG, WebP, GIF and SVG are stored as they are, TIFF as PNG and
+ * HEIC/HEIF as JPEG, which browsers cannot show. An SVG must be one {@link SafeSvg} finds free of script and external
+ * references, and one a browser can draw; it stays a vector for the web and Spexipedia's pages, and Navidrome, which
+ * cannot read SVG, gets a PNG drawn from it ({@link #raster}) as {@code cover.png} beside the tracks.
  *
  * @author Anders Jacobsson
  * @since 1.0
  */
 public final class Covers {
 
+    public static final String SVG = "svg";
     /**
      * The width an SVG cover is drawn at, as tall as its proportions make it.
      */
@@ -66,7 +67,10 @@ public final class Covers {
                 if (!SafeSvg.isSafe(content)) {
                     throw new BadRequestException("error.cover.svg");
                 }
-                return new Cover(ImageConversion.svgToPng(content, SVG_WIDTH), "png");
+                if (!SafeSvg.isDrawable(content)) {
+                    throw new BadRequestException("error.cover.invalid");
+                }
+                return new Cover(content, SVG);
             }
         } catch (final IOException _) {
             throw new BadRequestException("error.cover.invalid");
@@ -75,7 +79,15 @@ public final class Covers {
     }
 
     /**
-     * A cover ready to store, with the extension of its type: {@code jpg}, {@code png}, {@code webp} or {@code gif}.
+     * A stored SVG cover drawn as a PNG, for those that cannot show SVG: Navidrome and the browsers' media controls.
+     */
+    public static byte[] raster(final byte[] svg) throws IOException {
+        return ImageConversion.svgToPng(svg, SVG_WIDTH);
+    }
+
+    /**
+     * A cover ready to store, with the extension of its type: {@code jpg}, {@code png}, {@code webp}, {@code gif} or
+     * {@code svg}.
      */
     public record Cover(byte[] content, String extension) {
     }

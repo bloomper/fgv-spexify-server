@@ -132,6 +132,7 @@ public class MediaController {
             case "png" -> MediaType.IMAGE_PNG;
             case "webp" -> MediaType.parseMediaType("image/webp");
             case "gif" -> MediaType.IMAGE_GIF;
+            case Covers.SVG -> MediaType.parseMediaType(SafeSvg.MEDIA_TYPE);
             default -> MediaType.IMAGE_JPEG;
         };
     }
@@ -297,20 +298,24 @@ public class MediaController {
     }
 
     /**
-     * The album's own cover, else the main spex's poster from Spexipedia, else 404.
+     * The album's own cover, else the main spex's poster from Spexipedia, else 404. With {@code raster}, an SVG cover is
+     * answered as a PNG drawn from it, for what cannot show SVG (the browsers' media controls).
      */
     @GetMapping("/api/albums/{id}/cover")
-    public ResponseEntity<?> cover(@PathVariable final UUID id) {
-        return cover(catalogService.visibleAlbum(id));
+    public ResponseEntity<?> cover(@PathVariable final UUID id, @RequestParam(defaultValue = "false") final boolean raster)
+            throws IOException {
+        return cover(catalogService.visibleAlbum(id), raster);
     }
 
-    private ResponseEntity<?> cover(final Album album) {
+    private ResponseEntity<?> cover(final Album album, final boolean raster) throws IOException {
         if (album.getCoverExtension() != null) {
-            final Path file = storage.coverFile(album);
+            final Path cover = storage.coverFile(album);
 
-            if (Files.isRegularFile(file)) {
+            if (Files.isRegularFile(cover)) {
+                final Path file = raster ? storage.rasterCover(album) : cover;
+
                 return ResponseEntity.ok()
-                        .contentType(imageType(album.getCoverExtension()))
+                        .contentType(file.equals(cover) ? imageType(album.getCoverExtension()) : MediaType.IMAGE_PNG)
                         .header(NOSNIFF_HEADER, NOSNIFF)
                         .header(CSP_HEADER, SafeSvg.CONTENT_SECURITY_POLICY)
                         .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
@@ -383,9 +388,9 @@ public class MediaController {
      */
     @GetMapping("/media/{expires}/{signature}/albums/{id}/cover")
     public ResponseEntity<?> signedCover(@PathVariable final long expires, @PathVariable final String signature,
-                                         @PathVariable final UUID id) {
+                                         @PathVariable final UUID id) throws IOException {
         verify(expires, signature, "albums/%s/cover".formatted(id));
-        return cover(catalogService.linkedAlbum(id));
+        return cover(catalogService.linkedAlbum(id), false);
     }
 
     @GetMapping("/media/{expires}/{signature}/albums/{id}/back-cover")

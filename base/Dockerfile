@@ -2,8 +2,8 @@
 
 # Base image for Jib (see build.gradle), which can't add operating system packages itself:
 # ffprobe and ffmpeg probe, convert and tag uploaded audio; the fonts are for the sample covers' titles;
-# libheif's heif-convert and librsvg's rsvg-convert turn HEIC/HEIF and SVG covers into images every browser and
-# Subsonic client shows.
+# libheif's heif-convert turns HEIC/HEIF covers into JPEG; librsvg's rsvg-convert draws an SVG cover as the PNG that
+# Navidrome (and so Subsonic clients) and the browsers' media controls need.
 # CI publishes it as bloomper/fgv-spexify-server-base:25 before each image build, so ffmpeg gets security updates.
 FROM eclipse-temurin:25-jre
 RUN apt-get update \

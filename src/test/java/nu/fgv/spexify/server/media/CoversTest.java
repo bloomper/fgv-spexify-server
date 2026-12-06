@@ -54,14 +54,33 @@ class CoversTest {
     }
 
     @Test
-    void anSvgCoverIsDrawnAsAPng() {
+    void anSvgCoverIsKeptAsAVector() {
+        final byte[] svg = ("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\">"
+                + "<rect width=\"1\" height=\"1\"/></svg>").getBytes(StandardCharsets.UTF_8);
+        final Covers.Cover cover = Covers.of(svg);
+
+        assertThat(cover.extension()).isEqualTo("svg");
+        assertThat(cover.content()).isEqualTo(svg);
+    }
+
+    @Test
+    void anSvgCoverIsDrawnAsAPngForWhatCannotShowSvg() throws IOException {
         Assumptions.assumeTrue(ImageConversionTest.installed("rsvg-convert"), "rsvg-convert is not installed");
 
-        final Covers.Cover cover = Covers.of(("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 1 1\">"
-                + "<rect width=\"1\" height=\"1\"/></svg>").getBytes(StandardCharsets.UTF_8));
+        final byte[] png = Covers.raster(("<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 1\">"
+                + "<rect width=\"2\" height=\"1\"/></svg>").getBytes(StandardCharsets.UTF_8));
 
-        assertThat(cover.extension()).isEqualTo("png");
-        assertThat(cover.content()).startsWith(0x89, 'P', 'N', 'G');
+        assertThat(png).startsWith(0x89, 'P', 'N', 'G');
+        assertThat(javax.imageio.ImageIO.read(new java.io.ByteArrayInputStream(png)).getWidth()).isEqualTo(Covers.SVG_WIDTH);
+    }
+
+    @Test
+    void anSvgCoverABrowserCannotDrawIsInvalid() {
+        for (final String svg : new String[]{"<svg/>", "<svg xmlns=\"http://www.w3.org/2000/svg\"><rect", "<svg xmlns=\"urn:other\"/>"}) {
+            assertThatThrownBy(() -> Covers.of(svg.getBytes(StandardCharsets.UTF_8)))
+                    .as(svg)
+                    .isInstanceOf(BadRequestException.class).hasFieldOrPropertyWithValue("detailMessageCode", "error.cover.invalid");
+        }
     }
 
     @Test

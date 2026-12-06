@@ -122,6 +122,18 @@ class ImportIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void anImportedSvgCoverStaysAVector() throws Exception {
+        final Path svg = folder.resolve("omslag.svg");
+
+        Files.writeString(svg, "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 1\"><rect width=\"2\" height=\"1\" style=\"fill: red\"/></svg>");
+
+        batch(Map.of("albums", List.of(Map.of("sourceKey", "test:vector", "spexIds", List.of(SPEX_ID), "kind", "internskiva",
+                "year", 2024, "cover", upload(svg)))), false).path("importBatch.created").entity(Integer.class).isEqualTo(1);
+        assertThat(jdbcClient.sql("SELECT cover_extension FROM album").query(String.class).single()).isEqualTo("svg");
+        graphQlWithToken(serviceToken(MIGRATION)).document("mutation { importForget(sourcePrefix: \"test:\") }").execute();
+    }
+
+    @Test
     void aRecordsMessageIsInTheLanguageAskedFor() {
         graphQlWithToken(serviceToken(MIGRATION)).document("""
                         mutation($input: ImportBatchInput!) { importBatch(input: $input, dryRun: true) {

@@ -16,6 +16,16 @@
 
 package nu.fgv.spexify.server.util.image;
 
+import org.w3c.dom.Element;
+import org.xml.sax.SAXException;
+import org.xml.sax.helpers.DefaultHandler;
+
+import javax.xml.XMLConstants;
+import javax.xml.parsers.DocumentBuilder;
+import javax.xml.parsers.DocumentBuilderFactory;
+import javax.xml.parsers.ParserConfigurationException;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.CodingErrorAction;
@@ -27,7 +37,8 @@ import java.util.regex.Pattern;
  * rules in every FGV application that takes SVG: no script, event handlers, {@code foreignObject} or other embedded
  * documents, no {@code javascript:} addresses, no references outside the image (only {@code #fragment} and raster
  * {@code data:} images), no DOCTYPE or entities, and UTF-8 only, so that nothing hides in another encoding. A stored SVG
- * is then served with {@link #CONTENT_SECURITY_POLICY}, or rasterised.
+ * is then served with {@link #CONTENT_SECURITY_POLICY}, or rasterised. {@link #isDrawable} tells whether a browser can draw
+ * one at all.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -35,6 +46,7 @@ import java.util.regex.Pattern;
 public final class SafeSvg {
 
     public static final String MEDIA_TYPE = "image/svg+xml";
+    private static final String NAMESPACE = "http://www.w3.org/2000/svg";
     /**
      * For an SVG served as is: opened on its own, it runs no script and loads nothing.
      */
@@ -90,5 +102,32 @@ public final class SafeSvg {
             return false;
         }
         return text.indexOf('\u0000') < 0 && !ENCODING.matcher(text).find() && !ACTIVE_CONTENT.matcher(text).find();
+    }
+
+    /**
+     * Whether an SVG image is one a browser draws: well-formed XML whose root is an {@code svg} element in the SVG
+     * namespace. Read without a DTD, entities or XInclude. Not a safety check: {@link #isSafe} is.
+     */
+    public static boolean isDrawable(final byte[] content) {
+        try {
+            final DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+
+            factory.setNamespaceAware(true);
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            factory.setXIncludeAware(false);
+            factory.setExpandEntityReferences(false);
+
+            final DocumentBuilder builder = factory.newDocumentBuilder();
+
+            // Errors are thrown, not printed
+            builder.setErrorHandler(new DefaultHandler());
+
+            final Element root = builder.parse(new ByteArrayInputStream(content)).getDocumentElement();
+
+            return "svg".equals(root.getLocalName()) && NAMESPACE.equals(root.getNamespaceURI());
+        } catch (final ParserConfigurationException | SAXException | IOException _) {
+            return false;
+        }
     }
 }

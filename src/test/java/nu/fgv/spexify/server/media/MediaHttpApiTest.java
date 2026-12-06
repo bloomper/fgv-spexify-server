@@ -248,6 +248,29 @@ class MediaHttpApiTest extends AbstractApiTest {
     }
 
     @Test
+    void servesAnSvgCoverAsAnSvgThatRunsNothingOrAsAPngWhenAskedForARaster() throws Exception {
+        final Path svg = Files.writeString(folder.resolve("cover.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 1\"><rect width=\"2\" height=\"1\" fill=\"red\"/></svg>");
+        final Path png = Files.write(folder.resolve("cover.svg.png"), PNG);
+
+        album.setCoverExtension("svg");
+        when(storage.coverFile(album)).thenReturn(svg);
+        when(storage.rasterCover(album)).thenReturn(png);
+        when(catalogService.visibleAlbum(uuid(1))).thenReturn(album);
+
+        mockMvc
+                .perform(get("/api/albums/{id}/cover", uuid(1)).header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/svg+xml"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"));
+        mockMvc
+                .perform(get("/api/albums/{id}/cover", uuid(1)).param("raster", "true").header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/png"))
+                .andExpect(content().bytes(PNG));
+    }
+
+    @Test
     void servesTheSpexPosterOfAnAlbumWithACoverOfItsOwn() throws Exception {
         final nu.fgv.spexify.server.catalog.SpexRef spex = new nu.fgv.spexify.server.catalog.SpexRef();
 
