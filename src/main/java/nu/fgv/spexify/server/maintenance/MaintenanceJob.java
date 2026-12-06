@@ -29,7 +29,8 @@ public enum MaintenanceJob {
     UPLOAD_CLEANUP("spexify.jobs.upload-cleanup.cron-expression"),
     LOUDNESS_SCAN("spexify.jobs.loudness-scan.cron-expression"),
     LISTENING_SYNC("spexify.jobs.listening-sync.cron-expression"),
-    SCORE_ALIGN("spexify.jobs.score-align.cron-expression");
+    SCORE_ALIGN("spexify.jobs.score-align.cron-expression"),
+    RETENTION("spexify.jobs.retention.cron-expression");
 
     private final String cronProperty;
 

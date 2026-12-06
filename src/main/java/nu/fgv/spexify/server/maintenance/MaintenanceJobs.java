@@ -59,7 +59,8 @@ public class MaintenanceJobs {
     public MaintenanceJobs(final SpexService spexService, final NumberKindService numberKindService,
                            final UploadService uploadService, final LoudnessScan loudnessScan,
                            final ListeningService listeningService, final ImportFileStore importFiles,
-                           final nu.fgv.spexify.server.scoresync.ScoreAlignJob scoreAlignJob) {
+                           final nu.fgv.spexify.server.scoresync.ScoreAlignJob scoreAlignJob,
+                           final RetentionService retentionService) {
         this(Map.of(
                 MaintenanceJob.SPEX_REFRESH, () -> {
                     spexService.refresh();
@@ -71,7 +72,8 @@ public class MaintenanceJobs {
                 },
                 MaintenanceJob.LOUDNESS_SCAN, loudnessScan::run,
                 MaintenanceJob.LISTENING_SYNC, listeningService::sync,
-                MaintenanceJob.SCORE_ALIGN, scoreAlignJob::run
+                MaintenanceJob.SCORE_ALIGN, scoreAlignJob::run,
+                MaintenanceJob.RETENTION, retentionService::run
         ));
     }
 
@@ -107,6 +109,12 @@ public class MaintenanceJobs {
     @SchedulerLock(name = "score-align", lockAtMostFor = "PT30M")
     void scoreAlign() {
         run(MaintenanceJob.SCORE_ALIGN);
+    }
+
+    @Scheduled(cron = "${spexify.jobs.retention.cron-expression}", zone = "${spexify.time-zone}")
+    @SchedulerLock(name = "retention", lockAtMostFor = "PT30M")
+    void retention() {
+        run(MaintenanceJob.RETENTION);
     }
 
     /**

@@ -189,6 +189,51 @@ public class NavidromeClient {
     }
 
     /**
+     * Deletes a user from Navidrome, with their stars, ratings, playlists and play counts, through Navidrome's own API
+     * as the system user. A user Navidrome does not know is already gone.
+     */
+    public void deleteUser(final String username) throws IOException {
+        final HttpRequest find = HttpRequest.newBuilder(URI.create(baseUrl + "/api/user?" + encode(Map.of("user_name", List.of(username)))))
+                .timeout(TIMEOUT)
+                .header(USER_HEADER, systemUser)
+                .GET()
+                .build();
+
+        try {
+            final HttpResponse<InputStream> found = httpClient.send(find, HttpResponse.BodyHandlers.ofInputStream());
+            final List<String> ids = new ArrayList<>();
+
+            try (InputStream body = found.body()) {
+                if (found.statusCode() != 200) {
+                    throw TextException.io(StoredText.of("navidrome.failed.deleteUser", found.statusCode()), null);
+                }
+                // The filter may match more than the exact name
+                for (final JsonNode user : jsonMapper.readTree(body)) {
+                    if (username.equals(user.path("userName").asString(""))) {
+                        ids.add(user.path("id").asString(""));
+                    }
+                }
+            }
+            for (final String id : ids) {
+                final HttpRequest delete = HttpRequest.newBuilder(URI.create(baseUrl + "/api/user/" + URLEncoder.encode(id, StandardCharsets.UTF_8)))
+                        .timeout(TIMEOUT)
+                        .header(USER_HEADER, systemUser)
+                        .DELETE()
+                        .build();
+                final int status = httpClient.send(delete, HttpResponse.BodyHandlers.discarding()).statusCode();
+
+                if (status != 200 && status != 404) {
+                    throw TextException.io(StoredText.of("navidrome.failed.deleteUser", status), null);
+                }
+            }
+            knownUsers.invalidate(username);
+        } catch (final InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw TextException.io(StoredText.of("media.failed.interrupted", "Navidrome"), e);
+        }
+    }
+
+    /**
      * Makes sure the system user exists. On a fresh Navidrome the first user becomes admin, so this runs before anyone
      * else's request reaches it.
      */

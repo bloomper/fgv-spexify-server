@@ -118,6 +118,8 @@ spexify:
       cron-expression: 0 15 4 * * * # Every day at 04:15
     score-align:
       cron-expression: 0 30 4 * * * # Every day at 04:30
+    retention:
+      cron-expression: 0 45 4 * * * # Every day at 04:45
   keycloak:
     url: ${API_KEYCLOAK_URL:https://auth.fgv.local.nu:8443/auth}
     realm: ${API_KEYCLOAK_REALM:fgv}

@@ -264,6 +264,7 @@ public class AppPasswordService {
                 if (candidate.getLastUsedAt() == null || candidate.getLastUsedAt().plus(LAST_USED_RESOLUTION).isBefore(now)) {
                     candidate.setLastUsedAt(now);
                 }
+                seen(user.get(), now);
                 return user;
             }
         }
@@ -281,9 +282,18 @@ public class AppPasswordService {
 
             final AppUser user = apiKey.getUser();
 
-            user.getUsername();
+            seen(user, now);
             return user;
         });
+    }
+
+    /**
+     * Listening through an app counts as being seen, as logging in to the web does, so that retention keeps the user.
+     */
+    private static void seen(final AppUser user, final Instant now) {
+        if (user.getLastSeenAt().plus(LAST_USED_RESOLUTION).isBefore(now)) {
+            user.setLastSeenAt(now);
+        }
     }
 
     private AppPasswordDto toDto(final AppPassword password, final int months) {
