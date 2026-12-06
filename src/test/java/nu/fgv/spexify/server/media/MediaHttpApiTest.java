@@ -94,6 +94,7 @@ class MediaHttpApiTest extends AbstractApiTest {
 
     private static final byte[] AUDIO = {'f', 'L', 'a', 'C', 0, 0, 0, 34};
     private static final byte[] PNG = {(byte) 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0, 0, 0, 13};
+    private static final byte[] GIF = {'G', 'I', 'F', '8', '9', 'a', 1, 0, 1, 0, 0, 0, 0};
 
     private final PathParametersSnippet trackId = pathParameters(parameterWithName("id").description("The id of the track"));
     private final PathParametersSnippet albumId = pathParameters(parameterWithName("id").description("The id of the album"));
@@ -238,11 +239,35 @@ class MediaHttpApiTest extends AbstractApiTest {
                         albumId,
                         secureRequestHeaders,
                         responseHeaders(
-                                headerWithName(HttpHeaders.CONTENT_TYPE).description("The image's type"),
-                                headerWithName(HttpHeaders.CACHE_CONTROL).description("Private, for an hour")
+                                headerWithName(HttpHeaders.CONTENT_TYPE).description("The image's type: `image/svg+xml` for an SVG cover or spex poster, unless `raster=true` asks for a raster image (a PNG drawn from an SVG cover, Spexipedia's JPEG of an SVG spex poster)"),
+                                headerWithName(HttpHeaders.CACHE_CONTROL).description("Private, for an hour"),
+                                headerWithName("Content-Security-Policy").description("Sandboxed: a spex poster may be an SVG, which opened on its own runs nothing")
                         ),
                         security(List.of("USER"))
                 ));
+    }
+
+    @Test
+    void servesAnSvgCoverAsAnSvgThatRunsNothingOrAsAPngWhenAskedForARaster() throws Exception {
+        final Path svg = Files.writeString(folder.resolve("cover.svg"), "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 1\"><rect width=\"2\" height=\"1\" fill=\"red\"/></svg>");
+        final Path png = Files.write(folder.resolve("cover.svg.png"), PNG);
+
+        album.setCoverExtension("svg");
+        when(storage.coverFile(album)).thenReturn(svg);
+        when(storage.rasterCover(album)).thenReturn(png);
+        when(catalogService.visibleAlbum(uuid(1))).thenReturn(album);
+
+        mockMvc
+                .perform(get("/api/albums/{id}/cover", uuid(1)).header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/svg+xml"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"));
+        mockMvc
+                .perform(get("/api/albums/{id}/cover", uuid(1)).param("raster", "true").header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/png"))
+                .andExpect(content().bytes(PNG));
     }
 
     @Test
@@ -252,7 +277,7 @@ class MediaHttpApiTest extends AbstractApiTest {
         spex.setId(uuid(7));
         album.getSpex().add(spex);
         when(catalogService.visibleAlbum(uuid(1))).thenReturn(album);
-        when(spexService.poster(uuid(7))).thenReturn(java.util.Optional.of(new nu.fgv.spexify.server.spex.SpexipediaClient.Poster(PNG, "image/png")));
+        when(spexService.poster(uuid(7), false)).thenReturn(java.util.Optional.of(new nu.fgv.spexify.server.spex.SpexipediaClient.Poster(PNG, "image/png")));
 
         mockMvc
                 .perform(get("/api/albums/{id}/poster", uuid(1)).header(HttpHeaders.AUTHORIZATION, BEARER))
@@ -263,14 +288,57 @@ class MediaHttpApiTest extends AbstractApiTest {
                         albumId,
                         secureRequestHeaders,
                         responseHeaders(
-                                headerWithName(HttpHeaders.CONTENT_TYPE).description("The image's type"),
-                                headerWithName(HttpHeaders.CACHE_CONTROL).description("Private, for an hour")
+                                headerWithName(HttpHeaders.CONTENT_TYPE).description("The image's type; `image/svg+xml` when the spex poster is an SVG"),
+                                headerWithName(HttpHeaders.CACHE_CONTROL).description("Private, for an hour"),
+                                headerWithName("Content-Security-Policy").description("Sandboxed: a spex poster may be an SVG, which opened on its own runs nothing")
                         ),
                         security(List.of("USER"))
                 ));
 
-        when(spexService.poster(uuid(7))).thenReturn(java.util.Optional.empty());
+        when(spexService.poster(uuid(7), false)).thenReturn(java.util.Optional.empty());
         mockMvc.perform(get("/api/albums/{id}/poster", uuid(1))).andExpect(status().isNotFound());
+    }
+
+    @Test
+    void servesAGifCoverAsAGif() throws Exception {
+        album.setCoverExtension("gif");
+        when(catalogService.visibleAlbum(uuid(1))).thenReturn(album);
+
+        mockMvc
+                .perform(get("/api/albums/{id}/cover", uuid(1)).header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/gif"));
+    }
+
+    @Test
+    void uploadsAGifCover() throws Exception {
+        when(catalogService.albumCover(eq(uuid(1)), any(), eq("gif"))).thenReturn(albumDto(true));
+        when(catalogService.albumBackCover(eq(uuid(1)), any(), eq("gif"))).thenReturn(albumDto(true));
+
+        mockMvc
+                .perform(multipart("/api/albums/{id}/cover", uuid(1))
+                        .file(new MockMultipartFile("file", "cover.gif", "image/gif", GIF))
+                        .header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk());
+        mockMvc
+                .perform(multipart("/api/albums/{id}/back-cover", uuid(1))
+                        .file(new MockMultipartFile("file", "back.gif", "image/gif", GIF))
+                        .header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void storesATiffCoverAsAPng() throws Exception {
+        final java.io.ByteArrayOutputStream tiff = new java.io.ByteArrayOutputStream();
+
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(3, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "tiff", tiff);
+        when(catalogService.albumCover(eq(uuid(1)), any(), eq("png"))).thenReturn(albumDto(true));
+
+        mockMvc
+                .perform(multipart("/api/albums/{id}/cover", uuid(1))
+                        .file(new MockMultipartFile("file", "cover.tiff", "image/tiff", tiff.toByteArray()))
+                        .header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk());
     }
 
     @Test
@@ -287,7 +355,7 @@ class MediaHttpApiTest extends AbstractApiTest {
                         "album-cover-post",
                         preprocessResponse(prettyPrint()),
                         albumId,
-                        requestParts(partWithName("file").description("A JPEG, PNG or WebP image of at most 10 MB")),
+                        requestParts(partWithName("file").description("A JPEG, PNG, WebP, GIF, TIFF, HEIC/HEIF or SVG image of at most 10 MB; TIFF is stored as PNG, HEIC/HEIF as JPEG and SVG drawn as PNG")),
                         secureRequestHeaders,
                         relaxedResponseFields(
                                 fieldWithPath("id").description("The id of the album"),
@@ -324,10 +392,30 @@ class MediaHttpApiTest extends AbstractApiTest {
         spex.setId(uuid(7));
         withSpex.getSpex().add(spex);
         when(catalogService.visibleAlbum(uuid(1))).thenReturn(withSpex);
-        when(spexService.poster(uuid(7))).thenReturn(java.util.Optional.of(new nu.fgv.spexify.server.spex.SpexipediaClient.Poster(PNG, "image/png")));
+        when(spexService.poster(uuid(7), false)).thenReturn(java.util.Optional.of(new nu.fgv.spexify.server.spex.SpexipediaClient.Poster(PNG, "image/png")));
         mockMvc.perform(get("/api/albums/{id}/cover", uuid(1))).andExpect(status().isOk()).andExpect(content().bytes(PNG));
 
-        when(spexService.poster(uuid(7))).thenReturn(java.util.Optional.empty());
+        // An SVG spex poster as it is, sandboxed; Spexipedia's JPEG of it for what cannot show SVG
+        final byte[] svg = "<svg xmlns=\"http://www.w3.org/2000/svg\"/>".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        final byte[] jpeg = {(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, (byte) 0xE0};
+
+        when(spexService.poster(uuid(7), false)).thenReturn(java.util.Optional.of(new nu.fgv.spexify.server.spex.SpexipediaClient.Poster(svg, "image/svg+xml")));
+        when(spexService.poster(uuid(7), true)).thenReturn(java.util.Optional.of(new nu.fgv.spexify.server.spex.SpexipediaClient.Poster(jpeg, "image/jpeg")));
+        mockMvc.perform(get("/api/albums/{id}/cover", uuid(1))).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/svg+xml"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"))
+                .andExpect(content().bytes(svg));
+        mockMvc.perform(get("/api/albums/{id}/poster", uuid(1))).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/svg+xml"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(header().string("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"));
+        mockMvc.perform(get("/api/albums/{id}/cover", uuid(1)).param("raster", "true")).andExpect(status().isOk())
+                .andExpect(header().string(HttpHeaders.CONTENT_TYPE, "image/jpeg"))
+                .andExpect(header().string("X-Content-Type-Options", "nosniff"))
+                .andExpect(content().bytes(jpeg));
+
+        when(spexService.poster(uuid(7), false)).thenReturn(java.util.Optional.empty());
         mockMvc.perform(get("/api/albums/{id}/cover", uuid(1))).andExpect(status().isNotFound());
 
         final Album withoutSpex = new Album();
@@ -342,7 +430,10 @@ class MediaHttpApiTest extends AbstractApiTest {
 
     @Test
     void aCoverThatIsNotAnImageIsRefused() throws Exception {
-        mockMvc.perform(multipart("/api/albums/{id}/cover", uuid(1)).file(new MockMultipartFile("file", "cover.png", "image/png", "<svg/>".getBytes())))
+        mockMvc.perform(multipart("/api/albums/{id}/cover", uuid(1)).file(new MockMultipartFile("file", "cover.png", "image/png", "<html/>".getBytes())))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(multipart("/api/albums/{id}/cover", uuid(1)).file(new MockMultipartFile("file", "cover.svg", "image/svg+xml",
+                        "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes())))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(multipart("/api/albums/{id}/cover", uuid(1)).file(new MockMultipartFile("file", "cover.png", "image/png", new byte[0])))
                 .andExpect(status().isBadRequest());
@@ -483,6 +574,9 @@ class MediaHttpApiTest extends AbstractApiTest {
         }
         assertThat(MediaController.imageExtension(new byte[]{(byte) 0xFF, (byte) 0xD8, (byte) 0xFF, 0})).isEqualTo("jpg");
         assertThat(MediaController.imageExtension("RIFF0000WEBPVP8 ".getBytes())).isEqualTo("webp");
+        assertThat(MediaController.imageExtension(GIF)).isEqualTo("gif");
+        assertThat(MediaController.imageExtension("GIF87a\u0001\u0000\u0001\u0000".getBytes())).isEqualTo("gif");
+        assertThat(MediaController.imageExtension("GIF8".getBytes())).isNull();
     }
 
     @Test

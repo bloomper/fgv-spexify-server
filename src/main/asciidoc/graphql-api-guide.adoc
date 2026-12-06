@@ -126,6 +126,8 @@ Editors see their own changes, admins everyone's.
 
 Spex, their categories, posters and numbers are read from Spexipedia, FGV's source of base data, which Spexify Server calls as the service account ``fgv-spexify-service``.
 An album keeps a copy of its spex's title, year and category, so the catalogue works while Spexipedia is down; only ``spexSearch``, ``spexNumbers``, ``trackSetNumber`` and posters fail, with ``SPEXIPEDIA_UNAVAILABLE``.
+A spex poster, the cover of an album without one of its own and the album page's backdrop, is the SVG Spexipedia keeps when the poster is one (``Image.svgUrl``), checked against the same rules as an uploaded SVG cover and served as ``image/svg+xml``, sandboxed; otherwise, or when the SVG cannot be read or breaks those rules, its page-sized JPEG (``pageJpegUrl``).
+What cannot show SVG asks for ``/api/albums/{id}/cover?raster=true`` (the web player's media controls) and gets the JPEG; Navidrome, and so Subsonic clients, never see a spex poster, only an album's own cover.
 The copies follow Spexipedia's change feed (``SYNC`` on ``fgv-spexipedia``): Spexify pulls it every five minutes and when Spexipedia calls ``POST /api/sync/notify`` (``NOTIFY``); a merge in Spexipedia moves albums and tracks to the record merged into.
 The maintenance job ``SPEX_REFRESH`` copies everything again every night.
 

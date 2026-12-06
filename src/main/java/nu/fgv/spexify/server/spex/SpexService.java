@@ -135,10 +135,14 @@ public class SpexService {
         }
     }
 
+    /**
+     * A spex's poster: its SVG when it is one, or with {@code raster} always its JPEG ({@link SpexipediaClient#poster});
+     * empty when it has none or Spexipedia is unavailable.
+     */
     @Cacheable(cacheNames = CacheConfig.SPEX_POSTERS)
-    public Optional<SpexipediaClient.Poster> poster(final UUID spexId) {
+    public Optional<SpexipediaClient.Poster> poster(final UUID spexId, final boolean raster) {
         try {
-            return client.poster(spexId);
+            return client.poster(spexId, raster);
         } catch (final SpexipediaClient.SpexipediaCallException e) {
             log.debug("Could not read the poster of spex {}", spexId, e);
             return Optional.empty();

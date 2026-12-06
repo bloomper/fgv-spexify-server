@@ -24,6 +24,7 @@ operation::album-download-link-get[snippets='security,path-parameters,request-he
 == Cover
 
 The album's own cover, else the poster of its spex from Spexipedia, else `404 Not Found`.
+An SVG cover is answered as it is, as `image/svg+xml`; with `?raster=true` it is answered as a PNG drawn from it, for what cannot show SVG (the web player's media controls).
 
 operation::album-cover-get[snippets='security,path-parameters,request-headers,http-request,response-headers']
 
@@ -39,7 +40,11 @@ operation::album-poster-get[snippets='security,path-parameters,request-headers,h
 == Cover upload
 
 Replaces the album's cover.
-The image type is read from the file, not from its name; anything but JPEG, PNG and WebP is `400 Bad Request`.
+The image type is read from the file, not from its name; anything but JPEG, PNG, WebP, GIF, TIFF, HEIC/HEIF and SVG is `400 Bad Request`.
+JPEG, PNG, WebP, GIF and SVG are stored as they are; browsers cannot show TIFF or HEIC/HEIF, so a TIFF is stored as PNG and a HEIC/HEIF as JPEG.
+An SVG with scripts, event handlers, embedded documents, a DOCTYPE or references outside the image, or one a browser cannot draw, is `400 Bad Request`.
+An SVG that passes stays a vector for the web and Spexipedia's pages; Navidrome, which reads raster images only, finds a PNG drawn from it (1200 pixels wide) as `cover.png` beside the tracks.
+Covers and posters are served with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`.
 The answer is the album, as in GraphQL.
 
 operation::album-cover-post[snippets='security,path-parameters,request-parts,request-headers,http-request,response-fields,http-response']

@@ -74,6 +74,38 @@ class MediaStorageTest {
     }
 
     @Test
+    void anSvgCoverIsCopiedBesideTheTracksAsAPngDrawnFromIt() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue(nu.fgv.spexify.server.util.image.ImageConversionTest.installed("rsvg-convert"),
+                "rsvg-convert is not installed");
+        album.setCoverExtension("svg");
+        Files.writeString(storage.coverFile(album), "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 1\"><rect width=\"2\" height=\"1\" fill=\"red\"/></svg>");
+        Files.createDirectories(storage.trackFile(track).getParent());
+        Files.write(storage.trackFile(track), new byte[]{1});
+
+        storage.syncCover(album, Location.MUSIC);
+
+        final Path folder = storage.albumFolder(album, Location.MUSIC);
+
+        assertThat(folder.resolve("cover.png")).exists();
+        assertThat(folder.resolve("cover.svg")).doesNotExist();
+        assertThat(Files.readAllBytes(folder.resolve("cover.png"))).startsWith(0x89, 'P', 'N', 'G');
+        assertThat(storage.rasterCover(album)).hasFileName(album.getUuid() + ".svg.png");
+
+        // A new cover takes the drawn one away, to be drawn again from it
+        storage.replaceCover(album, "svg", "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 1\"><rect width=\"2\" height=\"1\" fill=\"red\"/></svg>".replace("red", "blue").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(storage.coverFile(album).resolveSibling(album.getUuid() + ".svg.png")).doesNotExist();
+        assertThat(storage.rasterCover(album)).exists();
+
+        storage.deleteAlbum(album);
+        assertThat(storage.coverFile(album).resolveSibling(album.getUuid() + ".svg.png")).doesNotExist();
+    }
+
+    @Test
+    void aRasterCoverIsItsOwnRaster() throws Exception {
+        assertThat(storage.rasterCover(album)).isEqualTo(storage.coverFile(album));
+    }
+
+    @Test
     void movingATrackTakesItsLyricsAway() throws Exception {
         Files.createDirectories(storage.trackFile(track).getParent());
         Files.write(storage.trackFile(track), new byte[]{1});

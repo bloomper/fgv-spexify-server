@@ -180,10 +180,10 @@ Audio files and covers live in the media folder (``API_MEDIA_ROOT``; ``media`` i
 |===
 |Folder|Content|Navidrome sees it
 
-|``music/``|Published tracks and their covers|Yes, read-only
+|``music/``|Published tracks and their covers (an SVG cover as ``cover.png``, drawn from it: Navidrome reads raster images only)|Yes, read-only
 |``unpublished/``|Unpublished tracks|No
 |``trash/``|Trashed tracks|No
-|``covers/``|Every album's cover|No
+|``covers/``|Every album's cover; beside an SVG one, the PNG drawn from it (``<uuid>.svg.png``), made when first needed|No
 |``uploads/``|Unfinished uploads, kept 24 hours|No
 
 |===

@@ -25,6 +25,7 @@ import nu.fgv.spexify.server.user.CallerService;
 import nu.fgv.spexify.server.util.error.BadRequestException;
 import nu.fgv.spexify.server.util.error.LinkExpiredException;
 import nu.fgv.spexify.server.util.error.ResourceNotFoundException;
+import nu.fgv.spexify.server.util.image.SafeSvg;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -50,7 +51,6 @@ import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -72,6 +72,10 @@ public class MediaController {
     private static final long MAX_COVER = 10L * 1024 * 1024;
     private static final String NOSNIFF_HEADER = "X-Content-Type-Options";
     private static final String NOSNIFF = "nosniff";
+    /**
+     * On covers and posters: a spex poster from Spexipedia may be an SVG, which opened on its own must run nothing.
+     */
+    private static final String CSP_HEADER = "Content-Security-Policy";
 
     private final CatalogService catalogService;
     private final MediaStorage storage;
@@ -127,12 +131,14 @@ public class MediaController {
         return switch (extension) {
             case "png" -> MediaType.IMAGE_PNG;
             case "webp" -> MediaType.parseMediaType("image/webp");
+            case "gif" -> MediaType.IMAGE_GIF;
+            case Covers.SVG -> MediaType.parseMediaType(SafeSvg.MEDIA_TYPE);
             default -> MediaType.IMAGE_JPEG;
         };
     }
 
     /**
-     * The extension for a JPEG, PNG or WebP image, by its first bytes, or null for anything else.
+     * The extension for a JPEG, PNG, WebP or GIF image, by its first bytes, or null for anything else.
      */
     static @org.jspecify.annotations.Nullable String imageExtension(final byte[] content) {
         if (content.length > 3 && (content[0] & 0xFF) == 0xFF && (content[1] & 0xFF) == 0xD8 && (content[2] & 0xFF) == 0xFF) {
@@ -144,6 +150,10 @@ public class MediaController {
         if (content.length > 12 && content[0] == 'R' && content[1] == 'I' && content[2] == 'F' && content[3] == 'F'
                 && content[8] == 'W' && content[9] == 'E' && content[10] == 'B' && content[11] == 'P') {
             return "webp";
+        }
+        if (content.length > 6 && content[0] == 'G' && content[1] == 'I' && content[2] == 'F' && content[3] == '8'
+                && (content[4] == '7' || content[4] == '9') && content[5] == 'a') {
+            return "gif";
         }
         return null;
     }
@@ -288,26 +298,32 @@ public class MediaController {
     }
 
     /**
-     * The album's own cover, else the main spex's poster from Spexipedia, else 404.
+     * The album's own cover, else the main spex's poster from Spexipedia, else 404. With {@code raster}, for what cannot
+     * show SVG (the browsers' media controls), an SVG cover is answered as a PNG drawn from it and an SVG spex poster as
+     * Spexipedia's JPEG of it.
      */
     @GetMapping("/api/albums/{id}/cover")
-    public ResponseEntity<?> cover(@PathVariable final UUID id) {
-        return cover(catalogService.visibleAlbum(id));
+    public ResponseEntity<?> cover(@PathVariable final UUID id, @RequestParam(defaultValue = "false") final boolean raster)
+            throws IOException {
+        return cover(catalogService.visibleAlbum(id), raster);
     }
 
-    private ResponseEntity<?> cover(final Album album) {
+    private ResponseEntity<?> cover(final Album album, final boolean raster) throws IOException {
         if (album.getCoverExtension() != null) {
-            final Path file = storage.coverFile(album);
+            final Path cover = storage.coverFile(album);
 
-            if (Files.isRegularFile(file)) {
+            if (Files.isRegularFile(cover)) {
+                final Path file = raster ? storage.rasterCover(album) : cover;
+
                 return ResponseEntity.ok()
-                        .contentType(imageType(album.getCoverExtension()))
+                        .contentType(file.equals(cover) ? imageType(album.getCoverExtension()) : MediaType.IMAGE_PNG)
                         .header(NOSNIFF_HEADER, NOSNIFF)
+                        .header(CSP_HEADER, SafeSvg.CONTENT_SECURITY_POLICY)
                         .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
                         .body(new FileSystemResource(file));
             }
         }
-        return poster(album);
+        return poster(album, raster);
     }
 
     /**
@@ -316,15 +332,20 @@ public class MediaController {
      */
     @GetMapping("/api/albums/{id}/poster")
     public ResponseEntity<?> poster(@PathVariable final UUID id) {
-        return poster(catalogService.visibleAlbum(id));
+        return poster(catalogService.visibleAlbum(id), false);
     }
 
-    private ResponseEntity<?> poster(final Album album) {
+    /**
+     * The main spex's poster: as Spexipedia keeps it when it is an SVG, unless {@code raster}, then its JPEG. An SVG is
+     * served as {@code image/svg+xml}, sandboxed like an uploaded cover.
+     */
+    private ResponseEntity<?> poster(final Album album, final boolean raster) {
         if (album.mainSpex() != null) {
-            return spexService.poster(album.mainSpex().getId())
+            return spexService.poster(album.mainSpex().getId(), raster)
                     .<ResponseEntity<?>>map(poster -> ResponseEntity.ok()
                             .contentType(MediaType.parseMediaType(poster.contentType()))
                             .header(NOSNIFF_HEADER, NOSNIFF)
+                            .header(CSP_HEADER, SafeSvg.CONTENT_SECURITY_POLICY)
                             .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
                             .body(poster.content()))
                     .orElseGet(() -> ResponseEntity.notFound().build());
@@ -334,9 +355,9 @@ public class MediaController {
 
     @PostMapping("/api/albums/{id}/cover")
     public AlbumDto uploadCover(@PathVariable final UUID id, @RequestParam("file") final MultipartFile file) throws IOException {
-        final byte[] content = coverContent(file);
+        final Covers.Cover cover = cover(file);
 
-        return catalogService.albumCover(id, content, Objects.requireNonNull(imageExtension(content)));
+        return catalogService.albumCover(id, cover.content(), cover.extension());
     }
 
     /**
@@ -344,25 +365,21 @@ public class MediaController {
      */
     @PostMapping("/api/albums/{id}/back-cover")
     public AlbumDto uploadBackCover(@PathVariable final UUID id, @RequestParam("file") final MultipartFile file) throws IOException {
-        final byte[] content = coverContent(file);
+        final Covers.Cover cover = cover(file);
 
-        return catalogService.albumBackCover(id, content, Objects.requireNonNull(imageExtension(content)));
+        return catalogService.albumBackCover(id, cover.content(), cover.extension());
     }
 
-    private static byte[] coverContent(final MultipartFile file) throws IOException {
+    /**
+     * An uploaded cover as it is stored ({@link Covers}).
+     */
+    private static Covers.Cover cover(final MultipartFile file) throws IOException {
         if (file.isEmpty() || file.getSize() > MAX_COVER) {
             throw new BadRequestException("error.cover.invalid");
         }
-
-        final byte[] content;
-
         try (InputStream in = file.getInputStream()) {
-            content = in.readAllBytes();
+            return Covers.of(in.readAllBytes());
         }
-        if (imageExtension(content) == null) {
-            throw new BadRequestException("error.cover.invalid");
-        }
-        return content;
     }
 
     @GetMapping("/api/albums/{id}/back-cover")
@@ -376,9 +393,9 @@ public class MediaController {
      */
     @GetMapping("/media/{expires}/{signature}/albums/{id}/cover")
     public ResponseEntity<?> signedCover(@PathVariable final long expires, @PathVariable final String signature,
-                                         @PathVariable final UUID id) {
+                                         @PathVariable final UUID id) throws IOException {
         verify(expires, signature, "albums/%s/cover".formatted(id));
-        return cover(catalogService.linkedAlbum(id));
+        return cover(catalogService.linkedAlbum(id), false);
     }
 
     @GetMapping("/media/{expires}/{signature}/albums/{id}/back-cover")
@@ -396,6 +413,7 @@ public class MediaController {
                 return ResponseEntity.ok()
                         .contentType(imageType(album.getBackCoverExtension()))
                         .header(NOSNIFF_HEADER, NOSNIFF)
+                        .header(CSP_HEADER, SafeSvg.CONTENT_SECURITY_POLICY)
                         .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
                         .body(new FileSystemResource(file));
             }

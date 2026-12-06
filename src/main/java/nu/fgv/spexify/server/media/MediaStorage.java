@@ -46,7 +46,8 @@ import java.util.stream.Stream;
  * music/        published tracks and their covers, Navidrome's music folder (read-only there)
  * unpublished/  unpublished tracks
  * trash/        trashed tracks
- * covers/       every album's cover, by album uuid
+ * covers/       every album's cover, by album uuid; beside an SVG one, a PNG drawn from it (&lt;uuid&gt;.svg.png),
+ *               made when first needed and removed whenever the cover changes
  * uploads/      unfinished uploads
  * </pre>
  *
@@ -105,6 +106,30 @@ public class MediaStorage {
 
     public Path coverFile(final Album album) {
         return root.resolve("covers").resolve(album.getUuid() + "." + album.getCoverExtension());
+    }
+
+    private Path rasterCoverFile(final Album album) {
+        return root.resolve("covers").resolve(album.getUuid() + "." + Covers.SVG + ".png");
+    }
+
+    /**
+     * The album's cover as a raster image, for those that cannot show SVG (Navidrome, the browsers' media controls):
+     * the cover itself, or for an SVG one a PNG drawn from it, made when first asked for. The cover must exist.
+     */
+    public Path rasterCover(final Album album) throws IOException {
+        if (!Covers.SVG.equals(album.getCoverExtension())) {
+            return coverFile(album);
+        }
+
+        final Path raster = rasterCoverFile(album);
+
+        if (!Files.isRegularFile(raster)) {
+            final Path made = root.resolve("uploads").resolve(album.getUuid() + "." + UUID.randomUUID() + ".png");
+
+            Files.write(made, Covers.raster(Files.readAllBytes(coverFile(album))));
+            Files.move(made, raster, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        }
+        return raster;
     }
 
     /**
@@ -302,6 +327,7 @@ public class MediaStorage {
         if (album.getCoverExtension() != null) {
             Files.deleteIfExists(coverFile(album));
         }
+        Files.deleteIfExists(rasterCoverFile(album));
         if (album.getBackCoverExtension() != null) {
             Files.deleteIfExists(backCoverFile(album));
         }
@@ -311,7 +337,8 @@ public class MediaStorage {
      * Gives the album the cover {@code content} with the extension it now has (or none, for {@code null}), in place of
      * the one with {@code oldExtension}. The earlier cover is kept aside until the transaction completes: on a commit it
      * is deleted, on a rollback it is put back, the new one removed, and the copies beside the tracks made again, so
-     * that the cover always matches the album's row.
+     * that the cover always matches the album's row. The PNG drawn from an SVG cover is removed either way, to be drawn
+     * again from whichever cover the album then has.
      */
     public void replaceCover(final Album album, final @Nullable String oldExtension, final byte @Nullable [] content) throws IOException {
         final Path old = oldExtension == null ? null : root.resolve("covers").resolve(album.getUuid() + "." + oldExtension);
@@ -321,6 +348,7 @@ public class MediaStorage {
         if (hadOld) {
             Files.move(old, aside, StandardCopyOption.REPLACE_EXISTING);
         }
+        Files.deleteIfExists(rasterCoverFile(album));
         try {
             if (content != null) {
                 Files.write(coverFile(album), content);
@@ -342,6 +370,7 @@ public class MediaStorage {
             if (hadOld) {
                 Files.move(aside, old, StandardCopyOption.REPLACE_EXISTING);
             }
+            Files.deleteIfExists(rasterCoverFile(album));
             // The rolled back row has the old cover again; so must the album's folders
             album.setCoverExtension(oldExtension);
             for (final Location location : Location.values()) {
@@ -351,7 +380,8 @@ public class MediaStorage {
     }
 
     /**
-     * Copies the album's cover into a folder that holds its tracks, or removes it from a folder that holds none.
+     * Copies the album's cover into a folder that holds its tracks, or removes it from a folder that holds none. An SVG
+     * cover is copied as the PNG drawn from it, {@code cover.png}: Navidrome reads raster images only.
      */
     public void syncCover(final Album album, final Location location) throws IOException {
         final Path folder = albumFolder(album, location);
@@ -380,7 +410,10 @@ public class MediaStorage {
             return;
         }
         if (album.getCoverExtension() != null && Files.isRegularFile(coverFile(album))) {
-            Files.copy(coverFile(album), folder.resolve(COVER + "." + album.getCoverExtension()), StandardCopyOption.REPLACE_EXISTING);
+            final Path raster = rasterCover(album);
+
+            Files.copy(raster, folder.resolve(COVER + "." + (raster.equals(coverFile(album)) ? album.getCoverExtension() : "png")),
+                    StandardCopyOption.REPLACE_EXISTING);
         }
     }
 

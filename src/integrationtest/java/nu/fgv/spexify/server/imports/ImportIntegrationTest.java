@@ -105,6 +105,35 @@ class ImportIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void anImportedCoverIsReadByItsContentNotItsName() throws Exception {
+        final Path tiff = folder.resolve("omslag.jpg");
+        final Path svg = folder.resolve("baksida.png");
+
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(3, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "tiff", tiff.toFile());
+        Files.writeString(svg, "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>");
+
+        batch(Map.of("albums", List.of(Map.of("sourceKey", "test:cover", "spexIds", List.of(SPEX_ID), "kind", "internskiva",
+                "year", 2024, "cover", upload(tiff)))), false).path("importBatch.created").entity(Integer.class).isEqualTo(1);
+        assertThat(jdbcClient.sql("SELECT cover_extension FROM album").query(String.class).single()).isEqualTo("png");
+
+        batch(Map.of("albums", List.of(Map.of("sourceKey", "test:back", "spexIds", List.of(SPEX_ID), "kind", "internskiva",
+                "year", 2024, "backCover", upload(svg)))), false).path("importBatch.failed").entity(Integer.class).isEqualTo(1);
+        graphQlWithToken(serviceToken(MIGRATION)).document("mutation { importForget(sourcePrefix: \"test:\") }").execute();
+    }
+
+    @Test
+    void anImportedSvgCoverStaysAVector() throws Exception {
+        final Path svg = folder.resolve("omslag.svg");
+
+        Files.writeString(svg, "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 2 1\"><rect width=\"2\" height=\"1\" style=\"fill: red\"/></svg>");
+
+        batch(Map.of("albums", List.of(Map.of("sourceKey", "test:vector", "spexIds", List.of(SPEX_ID), "kind", "internskiva",
+                "year", 2024, "cover", upload(svg)))), false).path("importBatch.created").entity(Integer.class).isEqualTo(1);
+        assertThat(jdbcClient.sql("SELECT cover_extension FROM album").query(String.class).single()).isEqualTo("svg");
+        graphQlWithToken(serviceToken(MIGRATION)).document("mutation { importForget(sourcePrefix: \"test:\") }").execute();
+    }
+
+    @Test
     void aRecordsMessageIsInTheLanguageAskedFor() {
         graphQlWithToken(serviceToken(MIGRATION)).document("""
                         mutation($input: ImportBatchInput!) { importBatch(input: $input, dryRun: true) {
