@@ -35,6 +35,7 @@ import nu.fgv.spexify.server.catalog.CatalogDtos.TrackInput;
 import nu.fgv.spexify.server.catalog.CatalogDtos.TrackRefDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.TrashDto;
 import nu.fgv.spexify.server.media.AudioPreparer;
+import nu.fgv.spexify.server.media.Covers;
 import nu.fgv.spexify.server.media.LibraryPlacer;
 import nu.fgv.spexify.server.media.Loudness;
 import nu.fgv.spexify.server.media.MediaStorage;
@@ -1097,21 +1098,26 @@ public class CatalogService {
     }
 
     /**
-     * EDITOR (an import). The album's cover from a file received through the import API.
+     * EDITOR (an import). The album's cover from a file received through the import API, its type read from the content
+     * as for an upload ({@link Covers}).
      */
     @Transactional
-    public void albumImportCover(final UUID albumId, final Path file, final String fileName) {
+    public void albumImportCover(final UUID albumId, final Path file) {
         try {
-            albumCover(albumId, Files.readAllBytes(file), extension(fileName).equals("jpeg") ? "jpg" : extension(fileName));
+            final Covers.Cover cover = Covers.of(Files.readAllBytes(file));
+
+            albumCover(albumId, cover.content(), cover.extension());
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
         }
     }
 
     @Transactional
-    public void albumImportBackCover(final UUID albumId, final Path file, final String fileName) {
+    public void albumImportBackCover(final UUID albumId, final Path file) {
         try {
-            albumBackCover(albumId, Files.readAllBytes(file), extension(fileName).equals("jpeg") ? "jpg" : extension(fileName));
+            final Covers.Cover cover = Covers.of(Files.readAllBytes(file));
+
+            albumBackCover(albumId, cover.content(), cover.extension());
         } catch (final IOException e) {
             throw new UncheckedIOException(e);
         }

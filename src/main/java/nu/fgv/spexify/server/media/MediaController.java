@@ -25,6 +25,7 @@ import nu.fgv.spexify.server.user.CallerService;
 import nu.fgv.spexify.server.util.error.BadRequestException;
 import nu.fgv.spexify.server.util.error.LinkExpiredException;
 import nu.fgv.spexify.server.util.error.ResourceNotFoundException;
+import nu.fgv.spexify.server.util.image.SafeSvg;
 import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.http.CacheControl;
@@ -50,7 +51,6 @@ import java.time.Duration;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.zip.ZipEntry;
@@ -72,6 +72,10 @@ public class MediaController {
     private static final long MAX_COVER = 10L * 1024 * 1024;
     private static final String NOSNIFF_HEADER = "X-Content-Type-Options";
     private static final String NOSNIFF = "nosniff";
+    /**
+     * On covers and posters: a spex poster from Spexipedia may be an SVG, which opened on its own must run nothing.
+     */
+    private static final String CSP_HEADER = "Content-Security-Policy";
 
     private final CatalogService catalogService;
     private final MediaStorage storage;
@@ -308,6 +312,7 @@ public class MediaController {
                 return ResponseEntity.ok()
                         .contentType(imageType(album.getCoverExtension()))
                         .header(NOSNIFF_HEADER, NOSNIFF)
+                        .header(CSP_HEADER, SafeSvg.CONTENT_SECURITY_POLICY)
                         .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
                         .body(new FileSystemResource(file));
             }
@@ -330,6 +335,7 @@ public class MediaController {
                     .<ResponseEntity<?>>map(poster -> ResponseEntity.ok()
                             .contentType(MediaType.parseMediaType(poster.contentType()))
                             .header(NOSNIFF_HEADER, NOSNIFF)
+                            .header(CSP_HEADER, SafeSvg.CONTENT_SECURITY_POLICY)
                             .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
                             .body(poster.content()))
                     .orElseGet(() -> ResponseEntity.notFound().build());
@@ -339,9 +345,9 @@ public class MediaController {
 
     @PostMapping("/api/albums/{id}/cover")
     public AlbumDto uploadCover(@PathVariable final UUID id, @RequestParam("file") final MultipartFile file) throws IOException {
-        final byte[] content = coverContent(file);
+        final Covers.Cover cover = cover(file);
 
-        return catalogService.albumCover(id, content, Objects.requireNonNull(imageExtension(content)));
+        return catalogService.albumCover(id, cover.content(), cover.extension());
     }
 
     /**
@@ -349,25 +355,21 @@ public class MediaController {
      */
     @PostMapping("/api/albums/{id}/back-cover")
     public AlbumDto uploadBackCover(@PathVariable final UUID id, @RequestParam("file") final MultipartFile file) throws IOException {
-        final byte[] content = coverContent(file);
+        final Covers.Cover cover = cover(file);
 
-        return catalogService.albumBackCover(id, content, Objects.requireNonNull(imageExtension(content)));
+        return catalogService.albumBackCover(id, cover.content(), cover.extension());
     }
 
-    private static byte[] coverContent(final MultipartFile file) throws IOException {
+    /**
+     * An uploaded cover as it is stored ({@link Covers}).
+     */
+    private static Covers.Cover cover(final MultipartFile file) throws IOException {
         if (file.isEmpty() || file.getSize() > MAX_COVER) {
             throw new BadRequestException("error.cover.invalid");
         }
-
-        final byte[] content;
-
         try (InputStream in = file.getInputStream()) {
-            content = in.readAllBytes();
+            return Covers.of(in.readAllBytes());
         }
-        if (imageExtension(content) == null) {
-            throw new BadRequestException("error.cover.invalid");
-        }
-        return content;
     }
 
     @GetMapping("/api/albums/{id}/back-cover")
@@ -401,6 +403,7 @@ public class MediaController {
                 return ResponseEntity.ok()
                         .contentType(imageType(album.getBackCoverExtension()))
                         .header(NOSNIFF_HEADER, NOSNIFF)
+                        .header(CSP_HEADER, SafeSvg.CONTENT_SECURITY_POLICY)
                         .cacheControl(CacheControl.maxAge(Duration.ofHours(1)).cachePrivate())
                         .body(new FileSystemResource(file));
             }

@@ -39,7 +39,10 @@ operation::album-poster-get[snippets='security,path-parameters,request-headers,h
 == Cover upload
 
 Replaces the album's cover.
-The image type is read from the file, not from its name; anything but JPEG, PNG, WebP and GIF is `400 Bad Request`.
+The image type is read from the file, not from its name; anything but JPEG, PNG, WebP, GIF, TIFF, HEIC/HEIF and SVG is `400 Bad Request`.
+JPEG, PNG, WebP and GIF are stored as they are; browsers, Spexipedia's pages and Subsonic clients cannot show the others, so a TIFF is stored as PNG, a HEIC/HEIF as JPEG and an SVG is drawn as a PNG 1200 pixels wide.
+An SVG with scripts, event handlers, embedded documents, a DOCTYPE or references outside the image is `400 Bad Request`.
+Covers and posters are served with `Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; sandbox`.
 The answer is the album, as in GraphQL.
 
 operation::album-cover-post[snippets='security,path-parameters,request-parts,request-headers,http-request,response-fields,http-response']

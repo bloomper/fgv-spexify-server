@@ -136,14 +136,14 @@ public class SpexifyImport {
                 final java.nio.file.Path cover = files.require(record.cover().sha256());
 
                 if (!batch.dryRun()) {
-                    catalog.albumImportCover(id, cover, Objects.requireNonNullElse(record.cover().name(), "cover.jpg"));
+                    catalog.albumImportCover(id, cover);
                 }
             }
             if (record.backCover() != null) {
                 final java.nio.file.Path back = files.require(record.backCover().sha256());
 
                 if (!batch.dryRun()) {
-                    catalog.albumImportBackCover(id, back, Objects.requireNonNullElse(record.backCover().name(), "back.jpg"));
+                    catalog.albumImportBackCover(id, back);
                 }
             }
             return id;

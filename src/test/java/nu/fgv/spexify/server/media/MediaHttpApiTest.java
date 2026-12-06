@@ -240,7 +240,8 @@ class MediaHttpApiTest extends AbstractApiTest {
                         secureRequestHeaders,
                         responseHeaders(
                                 headerWithName(HttpHeaders.CONTENT_TYPE).description("The image's type"),
-                                headerWithName(HttpHeaders.CACHE_CONTROL).description("Private, for an hour")
+                                headerWithName(HttpHeaders.CACHE_CONTROL).description("Private, for an hour"),
+                                headerWithName("Content-Security-Policy").description("Sandboxed: a spex poster may be an SVG, which opened on its own runs nothing")
                         ),
                         security(List.of("USER"))
                 ));
@@ -265,7 +266,8 @@ class MediaHttpApiTest extends AbstractApiTest {
                         secureRequestHeaders,
                         responseHeaders(
                                 headerWithName(HttpHeaders.CONTENT_TYPE).description("The image's type"),
-                                headerWithName(HttpHeaders.CACHE_CONTROL).description("Private, for an hour")
+                                headerWithName(HttpHeaders.CACHE_CONTROL).description("Private, for an hour"),
+                                headerWithName("Content-Security-Policy").description("Sandboxed: a spex poster may be an SVG, which opened on its own runs nothing")
                         ),
                         security(List.of("USER"))
                 ));
@@ -303,6 +305,20 @@ class MediaHttpApiTest extends AbstractApiTest {
     }
 
     @Test
+    void storesATiffCoverAsAPng() throws Exception {
+        final java.io.ByteArrayOutputStream tiff = new java.io.ByteArrayOutputStream();
+
+        javax.imageio.ImageIO.write(new java.awt.image.BufferedImage(3, 2, java.awt.image.BufferedImage.TYPE_INT_RGB), "tiff", tiff);
+        when(catalogService.albumCover(eq(uuid(1)), any(), eq("png"))).thenReturn(albumDto(true));
+
+        mockMvc
+                .perform(multipart("/api/albums/{id}/cover", uuid(1))
+                        .file(new MockMultipartFile("file", "cover.tiff", "image/tiff", tiff.toByteArray()))
+                        .header(HttpHeaders.AUTHORIZATION, BEARER))
+                .andExpect(status().isOk());
+    }
+
+    @Test
     void uploadsAnAlbumsCover() throws Exception {
         when(catalogService.albumCover(eq(uuid(1)), any(), eq("png"))).thenReturn(albumDto(true));
 
@@ -316,7 +332,7 @@ class MediaHttpApiTest extends AbstractApiTest {
                         "album-cover-post",
                         preprocessResponse(prettyPrint()),
                         albumId,
-                        requestParts(partWithName("file").description("A JPEG, PNG, WebP or GIF image of at most 10 MB")),
+                        requestParts(partWithName("file").description("A JPEG, PNG, WebP, GIF, TIFF, HEIC/HEIF or SVG image of at most 10 MB; TIFF is stored as PNG, HEIC/HEIF as JPEG and SVG drawn as PNG")),
                         secureRequestHeaders,
                         relaxedResponseFields(
                                 fieldWithPath("id").description("The id of the album"),
@@ -371,7 +387,10 @@ class MediaHttpApiTest extends AbstractApiTest {
 
     @Test
     void aCoverThatIsNotAnImageIsRefused() throws Exception {
-        mockMvc.perform(multipart("/api/albums/{id}/cover", uuid(1)).file(new MockMultipartFile("file", "cover.png", "image/png", "<svg/>".getBytes())))
+        mockMvc.perform(multipart("/api/albums/{id}/cover", uuid(1)).file(new MockMultipartFile("file", "cover.png", "image/png", "<html/>".getBytes())))
+                .andExpect(status().isBadRequest());
+        mockMvc.perform(multipart("/api/albums/{id}/cover", uuid(1)).file(new MockMultipartFile("file", "cover.svg", "image/svg+xml",
+                        "<svg xmlns=\"http://www.w3.org/2000/svg\"><script>alert(1)</script></svg>".getBytes())))
                 .andExpect(status().isBadRequest());
         mockMvc.perform(multipart("/api/albums/{id}/cover", uuid(1)).file(new MockMultipartFile("file", "cover.png", "image/png", new byte[0])))
                 .andExpect(status().isBadRequest());
