@@ -10,7 +10,7 @@ plugins {
     id 'io.spring.dependency-management' version '1.1.7'
     id 'org.asciidoctor.jvm.convert' version '4.0.5'
     id 'jacoco'
-    id 'com.google.cloud.tools.jib' version '3.5.4'
+    id 'com.google.cloud.tools.jib' version '3.5.5'
 }
 
 group = 'nu.fgv.spexify'
@@ -81,12 +81,12 @@ dependencies {
     implementation 'org.flywaydb:flyway-core'
     implementation 'org.flywaydb:flyway-mysql'
     implementation 'com.github.ben-manes.caffeine:caffeine'
-    implementation 'net.javacrumbs.shedlock:shedlock-spring:7.11.0'
-    implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.11.0'
+    implementation 'net.javacrumbs.shedlock:shedlock-spring:7.12.0'
+    implementation 'net.javacrumbs.shedlock:shedlock-provider-jdbc-template:7.12.0'
     implementation 'com.graphql-java:graphql-java-extended-scalars:24.1'
     implementation 'io.micrometer:context-propagation:1.2.1'
     implementation 'org.springframework.ai:spring-ai-starter-mcp-server-webmvc'
-    implementation 'org.springaicommunity:mcp-server-security:0.1.14'
+    implementation 'org.springaicommunity:mcp-server-security:0.1.15'
     implementation 'org.keycloak:keycloak-admin-client:26.0.13'
 
     annotationProcessor 'org.projectlombok:lombok'
@@ -113,7 +113,7 @@ dependencies {
 
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 
-    mockitoAgent('org.mockito:mockito-core:5.24.0') {
+    mockitoAgent('org.mockito:mockito-core:5.25.0') {
         transitive = false
     }
 }
