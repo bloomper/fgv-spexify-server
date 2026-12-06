@@ -96,7 +96,7 @@ CREATE TABLE app_password
     last_used_at DATETIME(6)    NULL,
     revoked_at   DATETIME(6)    NULL,
     PRIMARY KEY (id),
-    CONSTRAINT fk_app_password_user FOREIGN KEY (user_id) REFERENCES app_user (id),
+    CONSTRAINT fk_app_password_user FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE,
     INDEX        idx_app_password_user (user_id)
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
@@ -113,7 +113,7 @@ CREATE TABLE api_key
     revoked_at   DATETIME(6)  NULL,
     PRIMARY KEY (id),
     CONSTRAINT uk_api_key_hash UNIQUE (key_hash),
-    CONSTRAINT fk_api_key_user FOREIGN KEY (user_id) REFERENCES app_user (id)
+    CONSTRAINT fk_api_key_user FOREIGN KEY (user_id) REFERENCES app_user (id) ON DELETE CASCADE
 ) ENGINE = InnoDB
   DEFAULT CHARSET = utf8mb4
   COLLATE = utf8mb4_0900_ai_ci;

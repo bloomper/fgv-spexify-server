@@ -48,7 +48,8 @@ class MaintenanceServiceTest {
                 .withProperty(MaintenanceJob.UPLOAD_CLEANUP.cronProperty(), "-")
                 .withProperty(MaintenanceJob.LOUDNESS_SCAN.cronProperty(), "0 45 3 * * *")
                 .withProperty(MaintenanceJob.LISTENING_SYNC.cronProperty(), "0 15 4 * * *")
-                .withProperty(MaintenanceJob.SCORE_ALIGN.cronProperty(), "0 30 4 * * *");
+                .withProperty(MaintenanceJob.SCORE_ALIGN.cronProperty(), "0 30 4 * * *")
+                .withProperty(MaintenanceJob.RETENTION.cronProperty(), "0 45 4 * * *");
 
         assertThat(service(environment).statuses())
                 .extracting(MaintenanceService.MaintenanceJobStatus::job, MaintenanceService.MaintenanceJobStatus::schedule)
@@ -57,6 +58,7 @@ class MaintenanceServiceTest {
                         tuple(MaintenanceJob.UPLOAD_CLEANUP, null),
                         tuple(MaintenanceJob.LOUDNESS_SCAN, "0 45 3 * * *"),
                         tuple(MaintenanceJob.LISTENING_SYNC, "0 15 4 * * *"),
-                        tuple(MaintenanceJob.SCORE_ALIGN, "0 30 4 * * *"));
+                        tuple(MaintenanceJob.SCORE_ALIGN, "0 30 4 * * *"),
+                        tuple(MaintenanceJob.RETENTION, "0 45 4 * * *"));
     }
 }

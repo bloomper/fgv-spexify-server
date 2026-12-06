@@ -93,6 +93,7 @@ class AppPasswordServiceTest {
         lisa.setId(1L);
         lisa.setSubject("s-listener");
         lisa.setUsername("lisa@spexify.test");
+        lisa.setLastSeenAt(clock.instant());
         lenient().when(callerService.current()).thenReturn(TestCallers.listener());
         lenient().when(callerService.record(any())).thenReturn(lisa);
         lenient().when(settingsService.current()).thenReturn(new Settings());
@@ -173,6 +174,8 @@ class AppPasswordServiceTest {
         assertThat(service.verifyPassword("lisa@spexify.test", plain, null, null)).isPresent();
         clock.advance(Duration.ofDays(300));
         assertThat(service.verifyPassword("lisa@spexify.test", plain, null, null)).isPresent();
+        // Listening through an app counts as being seen, so retention keeps the user
+        assertThat(lisa.getLastSeenAt()).isEqualTo(clock.instant());
     }
 
     @Test
@@ -199,6 +202,9 @@ class AppPasswordServiceTest {
         when(apiKeyRepository.findByKeyHashAndRevokedAtIsNull(stored.getKeyHash())).thenReturn(Optional.of(stored));
         assertThat(service.verifyApiKey(created.key())).contains(lisa);
         assertThat(stored.getLastUsedAt()).isEqualTo(clock.instant());
+        clock.advance(Duration.ofDays(30));
+        service.verifyApiKey(created.key());
+        assertThat(lisa.getLastSeenAt()).isEqualTo(clock.instant());
     }
 
     @Test

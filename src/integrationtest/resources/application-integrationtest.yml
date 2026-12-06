@@ -16,6 +16,8 @@ spexify:
       cron-expression: '-'
     listening-sync:
       cron-expression: '-'
+    retention:
+      cron-expression: '-'
   media:
     signing-key: integration-test-signing-key
     # The MCP endpoint's address, the audience of fgv-spexify-mcp tokens in the realm copy
