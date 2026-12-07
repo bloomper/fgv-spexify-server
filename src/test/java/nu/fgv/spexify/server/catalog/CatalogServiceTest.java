@@ -460,6 +460,40 @@ class CatalogServiceTest {
     }
 
     @Test
+    void bulkPublishingPublishesOnlyWhatWaitsAndAsPublishingOneDoes() {
+        as(TestCallers.editor());
+        final Album trashed = album(3L, "Slängt", false);
+
+        trashed.setTrashedAt(NOW);
+        albums.add(trashed);
+
+        assertThat(service.albumPublishIfUnpublished(uuid(2))).isTrue();
+        assertThat(unpublished.isPublished()).isTrue();
+        assertThat(unpublished.getPublishedAt()).isEqualTo(NOW);
+        verify(placer).place(unpublished);
+        verify(auditService).record("PUBLISH", "ALBUM", uuid(2), StoredText.of("audit.album.publish", "Opublicerat"));
+        // Already published, in the trash, unknown
+        assertThat(service.albumPublishIfUnpublished(uuid(2))).isFalse();
+        assertThat(service.albumPublishIfUnpublished(uuid(3))).isFalse();
+        assertThat(service.albumPublishIfUnpublished(uuid(99))).isFalse();
+        assertThat(trashed.isPublished()).isFalse();
+
+        // A track that waits for its own publishing in a published album
+        assertThat(service.trackPublishIfWaiting(uuid(12))).isTrue();
+        assertThat(published.getTracks().get(1).isPublished()).isTrue();
+        verify(auditService).record("PUBLISH", "TRACK", uuid(12), StoredText.of("audit.track.publish", "Duetten"));
+        assertThat(service.trackPublishIfWaiting(uuid(11))).isFalse();
+        // A track of an unpublished album is published with its album
+        track(21L, trashed, 1, "Väntar").setPublished(false);
+        trashed.setTrashedAt(null);
+        assertThat(service.trackPublishIfWaiting(uuid(21))).isFalse();
+
+        as(TestCallers.listener());
+        assertThatThrownBy(() -> service.albumPublishIfUnpublished(uuid(3))).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.trackPublishIfWaiting(uuid(21))).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
     void trashingAndRestoringAnAlbumIsAudited() {
         as(TestCallers.editor());
 

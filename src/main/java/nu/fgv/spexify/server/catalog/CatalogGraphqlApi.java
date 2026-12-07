@@ -51,10 +51,12 @@ public class CatalogGraphqlApi {
     private final BrowseService browseService;
     private final SpexService spexService;
     private final VideoLinkService videoLinkService;
+    private final BulkPublisher bulkPublisher;
 
     public CatalogGraphqlApi(final CatalogService service, final BrowseService browseService, final SpexService spexService,
-                             final VideoLinkService videoLinkService) {
+                             final VideoLinkService videoLinkService, final BulkPublisher bulkPublisher) {
         this.service = service;
+        this.bulkPublisher = bulkPublisher;
         this.browseService = browseService;
         this.spexService = spexService;
         this.videoLinkService = videoLinkService;
@@ -175,6 +177,11 @@ public class CatalogGraphqlApi {
     }
 
     @MutationMapping
+    public int albumsPublish(@Argument final @Nullable List<UUID> ids) {
+        return bulkPublisher.albums(ids);
+    }
+
+    @MutationMapping
     public AlbumDto albumTrash(@Argument final UUID id) {
         return service.albumTrash(id, true);
     }
@@ -228,6 +235,16 @@ public class CatalogGraphqlApi {
     @MutationMapping
     public TrackDto trackPublish(@Argument final UUID id, @Argument final boolean published) {
         return service.trackPublish(id, published);
+    }
+
+    @MutationMapping
+    public int tracksPublish(@Argument final @Nullable List<UUID> ids) {
+        return bulkPublisher.tracks(ids);
+    }
+
+    @QueryMapping
+    public List<TrackDto> unpublishedTracks() {
+        return service.unpublishedTracks();
     }
 
     @MutationMapping

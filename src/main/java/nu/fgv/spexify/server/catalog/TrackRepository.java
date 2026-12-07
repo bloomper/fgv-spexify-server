@@ -53,6 +53,15 @@ public interface TrackRepository extends JpaRepository<Track, Long> {
 
     List<Track> findByNavidromeIdIn(Collection<String> navidromeIds);
 
+    /**
+     * Unpublished tracks of published albums, neither in the trash: they wait for their own publishing.
+     */
+    @Query("""
+            SELECT t FROM Track t JOIN FETCH t.album a
+            WHERE t.published = FALSE AND t.trashedAt IS NULL AND a.published = TRUE AND a.trashedAt IS NULL
+            ORDER BY a.year DESC, a.title ASC, t.discNumber ASC, t.trackNumber ASC""")
+    List<Track> findWaitingToBePublished();
+
     @Query("""
             SELECT t FROM Track t JOIN t.album a
             WHERE t.trashedAt IS NULL AND a.trashedAt IS NULL AND (:editor = TRUE OR (a.published = TRUE AND t.published = TRUE AND t.fileExtension IS NOT NULL))
