@@ -62,6 +62,8 @@ type Query {
     users: [UserSummary!]!
     "EDITOR. Trashed albums and tracks."
     trash: Trash!
+    "EDITOR. Unpublished tracks of published albums, neither in the trash, by album: tracks that wait for their own publishing, such as those an import added to an album that was already published. Tracks of unpublished albums are published with their album."
+    unpublishedTracks: [Track!]!
     "EDITOR. Navidrome's state and the last scan."
     libraryStatus: LibraryStatus!
     "EDITOR. The audit log, newest first: the caller's own changes, or everyone's for ADMIN, narrowed by the filter."
@@ -87,6 +89,8 @@ type Mutation {
     albumUpdate(id: ID!, input: AlbumInput!): Album!
     "EDITOR. Publishing puts the album's published tracks into Navidrome."
     albumPublish(id: ID!, published: Boolean!): Album!
+    "EDITOR. Publishes the albums given (at most 1000), or without ids every unpublished album not in the trash, each as albumPublish does, with one scan for them all; albums already published, in the trash or unknown are left as they are. Returns how many were published."
+    albumsPublish(ids: [ID!]): Int!
     "EDITOR. Hides the album everywhere except the trash."
     albumTrash(id: ID!): Album!
     "EDITOR."
@@ -121,6 +125,8 @@ type Mutation {
     trackReplaceAudio(id: ID!, uploadId: String!): Track!
     "EDITOR."
     trackPublish(id: ID!, published: Boolean!): Track!
+    "EDITOR. Publishes the tracks given (at most 1000), or without ids every track of unpublishedTracks, each as trackPublish does, with one scan for them all; tracks already published, of an unpublished album, in the trash or unknown are left as they are. Returns how many were published."
+    tracksPublish(ids: [ID!]): Int!
     "EDITOR."
     trackTrash(id: ID!): Track!
     "EDITOR."

@@ -614,6 +614,11 @@ public class CatalogService {
 
         final Album album = editableAlbum(id);
 
+        publish(album, published);
+        return toDto(album, caller);
+    }
+
+    private void publish(final Album album, final boolean published) {
         album.setPublished(published);
         if (published && album.getPublishedAt() == null) {
             album.setPublishedAt(clock.instant());
@@ -621,7 +626,33 @@ public class CatalogService {
         place(album);
         auditService.record(published ? "PUBLISH" : "UNPUBLISH", "ALBUM", album.getUuid(),
                 StoredText.of(published ? "audit.album.publish" : "audit.album.unpublish", album.getTitle()));
-        return toDto(album, caller);
+    }
+
+    /**
+     * EDITOR. The unpublished albums outside the trash, newest first, which {@link BulkPublisher} publishes when it is
+     * given no ids.
+     */
+    @Transactional(readOnly = true)
+    public List<UUID> unpublishedAlbumIds() {
+        callerService.current().requireEditor();
+        return albumRepository.findByPublishedFalseAndTrashedAtIsNullOrderByYearDescTitleAsc().stream().map(Album::getUuid).toList();
+    }
+
+    /**
+     * EDITOR. Publishes the album as {@link #albumPublish} does, in a transaction of its own, when it is unpublished and
+     * not in the trash; returns whether it was published. Unknown albums are left out.
+     */
+    @Transactional
+    public boolean albumPublishIfUnpublished(final UUID id) {
+        callerService.current().requireEditor();
+
+        final Album album = albumRepository.findByUuid(id).orElse(null);
+
+        if (album == null || album.isPublished() || album.isTrashed()) {
+            return false;
+        }
+        publish(album, true);
+        return true;
     }
 
     @Transactional
@@ -969,11 +1000,56 @@ public class CatalogService {
 
         final Track track = track(id);
 
+        publish(track, published);
+        return toDto(track);
+    }
+
+    private void publish(final Track track, final boolean published) {
         track.setPublished(published);
         place(track.getAlbum());
         auditService.record(published ? "PUBLISH" : "UNPUBLISH", "TRACK", track.getUuid(),
                 StoredText.of(published ? "audit.track.publish" : "audit.track.unpublish", track.getTitle()));
-        return toDto(track);
+    }
+
+    /**
+     * EDITOR. Unpublished tracks of published albums, neither in the trash, by album: tracks that wait for their own
+     * publishing, such as those an import added to an album that was already published. Tracks of unpublished albums
+     * are published with their album.
+     */
+    @Transactional(readOnly = true)
+    public List<TrackDto> unpublishedTracks() {
+        callerService.current().requireEditor();
+        return trackRepository.findWaitingToBePublished().stream().map(this::toDto).toList();
+    }
+
+    /**
+     * EDITOR. The ids of {@link #unpublishedTracks}, which {@link BulkPublisher} publishes when it is given no ids.
+     */
+    @Transactional(readOnly = true)
+    public List<UUID> unpublishedTrackIds() {
+        callerService.current().requireEditor();
+        return trackRepository.findWaitingToBePublished().stream().map(Track::getUuid).toList();
+    }
+
+    /**
+     * EDITOR. Publishes the track as {@link #trackPublish} does, in a transaction of its own, when it is unpublished,
+     * its album published and neither in the trash; returns whether it was published. Unknown tracks are left out.
+     */
+    @Transactional
+    public boolean trackPublishIfWaiting(final UUID id) {
+        callerService.current().requireEditor();
+
+        final Track track = trackRepository.findByUuid(id).orElse(null);
+
+        if (track == null || !waitsToBePublished(track)) {
+            return false;
+        }
+        publish(track, true);
+        return true;
+    }
+
+    private static boolean waitsToBePublished(final Track track) {
+        return !track.isPublished() && !track.isTrashed() && track.getAlbum().isPublished() && !track.getAlbum().isTrashed();
     }
 
     @Transactional

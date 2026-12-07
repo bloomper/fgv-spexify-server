@@ -43,6 +43,8 @@ public interface AlbumRepository extends JpaRepository<Album, Long> {
 
     List<Album> findByPublishedTrueAndTrashedAtIsNullOrderByYearDescTitleAsc();
 
+    List<Album> findByPublishedFalseAndTrashedAtIsNullOrderByYearDescTitleAsc();
+
     List<Album> findByTrashedAtIsNotNullOrderByTrashedAtDesc();
 
     List<Album> findByPublishedTrueAndTrashedAtIsNullOrderByPublishedAtDesc(org.springframework.data.domain.Pageable pageable);
