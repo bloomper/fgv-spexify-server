@@ -215,7 +215,6 @@ input SettingsInput {
     lockoutMinutes: Int!
 }
 
-"What an album is a recording of, e.g. a show or a studio recording. Configured by admins."
 "What a merge of albums did."
 type AlbumMergeResult {
     "The album the others were merged into."
@@ -228,6 +227,7 @@ type AlbumMergeResult {
     trashed: Int!
 }
 
+"What an album is a recording of, e.g. a show or a studio recording. Configured by admins."
 type AlbumKind {
     id: ID!
     nameSv: String!
