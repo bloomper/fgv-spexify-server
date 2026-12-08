@@ -67,9 +67,13 @@ public record SpexifyProperties(String timeZone,
      * @param lyricsCreditKind      the credit kind whose credits are a track's lyrics author for browsing (by default
      *                              Spexipedia's default kind Lyrics); a number's other credits are shown by their kind
      * @param arrangementCreditKind the credit kind whose credits are a track's arranger (by default Arrangement)
+     * @param mediaUrl              where to fetch Spexipedia's images (posters) from instead of the public address they
+     *                              have, e.g. {@code http://spexipedia-media} on the shared network; empty to use the
+     *                              public address. Behind Cloudflare Access (staging) the public one answers a server
+     *                              with a login page
      */
     public record Spexipedia(String graphqlUrl, String webUrl, boolean syncEnabled, @Nullable String lyricsCreditKind,
-                             @Nullable String arrangementCreditKind) {
+                             @Nullable String arrangementCreditKind, @Nullable String mediaUrl) {
     }
 
     public record Spexflix(String graphqlUrl) {
