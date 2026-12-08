@@ -74,6 +74,37 @@ class MediaStorageTest {
     }
 
     @Test
+    void aTrackIsMovedToAnotherAlbumsFolderWithItsLyricsAndNothingIsLeftBehind() throws Exception {
+        final Album other = new Album();
+
+        other.setUuid(java.util.UUID.randomUUID());
+        track.setUuid(java.util.UUID.randomUUID());
+        Files.createDirectories(storage.trackFile(track).getParent());
+        Files.write(storage.trackFile(track), new byte[]{1});
+        Files.write(storage.lyricsFile(track, Location.MUSIC, false), new byte[]{2});
+
+        storage.moveToAlbum(track, album, other);
+
+        assertThat(storage.albumFolder(other, Location.MUSIC).resolve(track.fileName())).hasBinaryContent(new byte[]{1});
+        assertThat(storage.albumFolder(other, Location.MUSIC).resolve(track.getUuid() + ".txt")).hasBinaryContent(new byte[]{2});
+        assertThat(storage.albumFolder(album, Location.MUSIC).resolve(track.fileName())).doesNotExist();
+        assertThat(storage.albumFolder(album, Location.MUSIC).resolve(track.getUuid() + ".txt")).doesNotExist();
+    }
+
+    @Test
+    void aTrackWithoutAFileOrWithAMissingOneMovesWithoutError() throws Exception {
+        final Album other = new Album();
+
+        other.setUuid(java.util.UUID.randomUUID());
+        track.setUuid(java.util.UUID.randomUUID());
+        storage.moveToAlbum(track, album, other);
+
+        track.setFileExtension(null);
+        storage.moveToAlbum(track, album, other);
+        assertThat(storage.albumFolder(other, Location.MUSIC)).doesNotExist();
+    }
+
+    @Test
     void anSvgCoverIsCopiedBesideTheTracksAsAPngDrawnFromIt() throws Exception {
         org.junit.jupiter.api.Assumptions.assumeTrue(nu.fgv.spexify.server.util.image.ImageConversionTest.installed("rsvg-convert"),
                 "rsvg-convert is not installed");

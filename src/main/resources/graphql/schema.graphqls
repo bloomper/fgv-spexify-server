@@ -105,6 +105,18 @@ type Mutation {
     trackSetNumber(id: ID!, numberId: ID): Track!
     "EDITOR. Numbers the album's tracks in the given order, per disc."
     tracksReorder(albumId: ID!, trackIds: [ID!]!): Album!
+    """
+    EDITOR. Merges albums into the target: their tracks move into it (files too), after its own. An entry without audio
+    that has the number of a recording in the other album, e.g. the wiki's record next to the archive's recording, is
+    folded into the recording, which takes its place and the melody, lyrics author, arranger and lyrics it lacks. The
+    target keeps its own fields and gets those it lacks; the other albums go to the trash, where they can be restored.
+    """
+    albumsMerge(targetId: ID!, sourceIds: [ID!]!): AlbumMergeResult!
+    """
+    EDITOR. Moves the tracks given into a new, unpublished album about the same spex, of the kind given (the album's own
+    by default), numbered from 1 in their order. At least one track must stay. Returns the new album.
+    """
+    albumSplit(id: ID!, trackIds: [ID!]!, title: String!, kindId: ID): Album!
     "EDITOR. A track from a finished upload; tags in the file pre-fill its fields."
     trackCreate(albumId: ID!, uploadId: String!): Track!
     "EDITOR. The melody, lyrics author and arranger are taken only for a track without a Spexipedia number."
@@ -201,6 +213,18 @@ input SettingsInput {
     appPasswordExpiryMonths: Int!
     lockoutAttempts: Int!
     lockoutMinutes: Int!
+}
+
+"What a merge of albums did."
+type AlbumMergeResult {
+    "The album the others were merged into."
+    album: Album!
+    "Tracks moved into it."
+    moved: Int!
+    "Entries without audio folded into the recording of the same number."
+    folded: Int!
+    "Albums put in the trash."
+    trashed: Int!
 }
 
 "What an album is a recording of, e.g. a show or a studio recording. Configured by admins."

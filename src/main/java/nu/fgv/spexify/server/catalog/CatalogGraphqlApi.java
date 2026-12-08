@@ -35,6 +35,7 @@ import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.Map;
 import java.util.UUID;
 
@@ -52,9 +53,12 @@ public class CatalogGraphqlApi {
     private final SpexService spexService;
     private final VideoLinkService videoLinkService;
     private final BulkPublisher bulkPublisher;
+    private final AlbumRestructuring restructuring;
 
     public CatalogGraphqlApi(final CatalogService service, final BrowseService browseService, final SpexService spexService,
-                             final VideoLinkService videoLinkService, final BulkPublisher bulkPublisher) {
+                             final VideoLinkService videoLinkService, final BulkPublisher bulkPublisher,
+                             final AlbumRestructuring restructuring) {
+        this.restructuring = restructuring;
         this.service = service;
         this.bulkPublisher = bulkPublisher;
         this.browseService = browseService;
@@ -205,6 +209,22 @@ public class CatalogGraphqlApi {
     @MutationMapping
     public AlbumDto albumBackCoverRemove(@Argument final UUID id) {
         return service.albumBackCover(id, null, null);
+    }
+
+    public record AlbumMergeResultDto(AlbumDto album, int moved, int folded, int trashed) {
+    }
+
+    @MutationMapping
+    public AlbumMergeResultDto albumsMerge(@Argument final UUID targetId, @Argument final List<UUID> sourceIds) {
+        final AlbumRestructuring.MergeResult result = restructuring.merge(targetId, sourceIds);
+
+        return new AlbumMergeResultDto(Objects.requireNonNull(service.album(result.albumId())), result.moved(), result.folded(), result.trashed());
+    }
+
+    @MutationMapping
+    public AlbumDto albumSplit(@Argument final UUID id, @Argument final List<UUID> trackIds, @Argument final String title,
+                               @Argument final @Nullable UUID kindId) {
+        return Objects.requireNonNull(service.album(restructuring.split(id, trackIds, title, kindId)));
     }
 
     @MutationMapping
