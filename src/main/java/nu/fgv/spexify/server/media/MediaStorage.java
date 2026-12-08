@@ -192,6 +192,48 @@ public class MediaStorage {
     }
 
     /**
+     * Moves a track's file and its lyrics from the folder of one album to the folder of another, in the location the
+     * track is in. A track without a file (an entry of the discography) has nothing to move. When the transaction rolls
+     * back, the files are moved back, so that they always match the track's row.
+     */
+    public void moveToAlbum(final Track track, final Album from, final Album to) throws IOException {
+        if (!track.hasAudio()) {
+            return;
+        }
+
+        final Location location = track.getLocation();
+        final Path source = albumFolder(from, location).resolve(track.fileName());
+        final Path target = albumFolder(to, location).resolve(track.fileName());
+
+        if (!Files.isRegularFile(source)) {
+            log.warn("The file of track {} is missing from {}; its row moves without it", track.getUuid(), source);
+            return;
+        }
+        Files.createDirectories(target.getParent());
+        Files.move(source, target, StandardCopyOption.ATOMIC_MOVE);
+        for (final String sidecar : SIDECARS) {
+            final Path lyrics = source.resolveSibling(track.getUuid() + "." + sidecar);
+
+            if (Files.isRegularFile(lyrics)) {
+                Files.move(lyrics, target.resolveSibling(track.getUuid() + "." + sidecar), StandardCopyOption.REPLACE_EXISTING);
+            }
+        }
+        afterCompletion(committed -> {
+            if (!committed) {
+                Files.createDirectories(source.getParent());
+                Files.move(target, source, StandardCopyOption.REPLACE_EXISTING);
+                for (final String sidecar : SIDECARS) {
+                    final Path lyrics = target.resolveSibling(track.getUuid() + "." + sidecar);
+
+                    if (Files.isRegularFile(lyrics)) {
+                        Files.move(lyrics, source.resolveSibling(track.getUuid() + "." + sidecar), StandardCopyOption.REPLACE_EXISTING);
+                    }
+                }
+            }
+        });
+    }
+
+    /**
      * Puts a new file in place for a track, replacing any earlier one.
      */
     public void store(final Path file, final Track track) throws IOException {
