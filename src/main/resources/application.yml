@@ -155,6 +155,8 @@ spexify:
     # The credit kinds that are a track's lyrics author and arranger (Spexipedia's default kinds Lyrics and Arrangement)
     lyrics-credit-kind: ${API_SPEXIPEDIA_LYRICS_CREDIT_KIND:01900000-0000-7000-8000-000000000201}
     arrangement-credit-kind: ${API_SPEXIPEDIA_ARRANGEMENT_CREDIT_KIND:01900000-0000-7000-8000-000000000203}
+    # Where the images are fetched from instead of their public address (empty: the public one)
+    media-url: ${API_SPEXIPEDIA_MEDIA_URL:}
   spexflix:
     graphql-url: ${API_SPEXFLIX_GRAPHQL_URL:}
   archive:

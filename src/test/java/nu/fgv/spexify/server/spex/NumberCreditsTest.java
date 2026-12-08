@@ -76,7 +76,7 @@ class NumberCreditsTest {
     void setUp() {
         final SpexifyProperties properties = mock(SpexifyProperties.class);
 
-        when(properties.spexipedia()).thenReturn(new SpexifyProperties.Spexipedia("http://spexipedia", "", true, LYRICS, ARRANGEMENT));
+        when(properties.spexipedia()).thenReturn(new SpexifyProperties.Spexipedia("http://spexipedia", "", true, LYRICS, ARRANGEMENT, null));
         credits = new NumberCredits(client, trackRepository, clock, properties);
     }
 

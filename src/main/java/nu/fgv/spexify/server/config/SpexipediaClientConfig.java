@@ -21,6 +21,7 @@ import org.springframework.boot.http.client.HttpClientSettings;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.graphql.client.HttpSyncGraphQlClient;
+import org.springframework.http.client.support.HttpRequestWrapper;
 import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientManager;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientProviderBuilder;
@@ -29,6 +30,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.web.client.OAuth2ClientHttpRequestInterceptor;
 import org.springframework.web.client.RestClient;
 
+import java.net.URI;
 import java.time.Duration;
 
 import static org.springframework.security.oauth2.client.web.client.RequestAttributeClientRegistrationIdResolver.clientRegistrationId;
@@ -77,11 +79,36 @@ public class SpexipediaClientConfig {
      * For Spexipedia's images, which are public: no token.
      */
     @Bean
-    public RestClient spexipediaMediaRestClient() {
-        return RestClient.builder()
+    public RestClient spexipediaMediaRestClient(final SpexifyProperties properties) {
+        final RestClient.Builder builder = RestClient.builder()
                 .requestFactory(ClientHttpRequestFactoryBuilder.detect().build(HttpClientSettings.defaults()
                         .withConnectTimeout(CONNECT_TIMEOUT)
-                        .withReadTimeout(CONNECT_TIMEOUT)))
-                .build();
+                        .withReadTimeout(CONNECT_TIMEOUT)));
+        final String mediaUrl = properties.spexipedia().mediaUrl();
+
+        if (mediaUrl != null && !mediaUrl.isBlank()) {
+            builder.requestInterceptor((request, body, execution) -> execution.execute(
+                    new HttpRequestWrapper(request) {
+                        @Override
+                        public URI getURI() {
+                            return internal(request.getURI(), mediaUrl);
+                        }
+                    }, body));
+        }
+        return builder.build();
+    }
+
+    /**
+     * An image's address on the internal one: its path and query on {@code mediaUrl}. Other addresses (not under
+     * {@code /media/}) are left as they are.
+     */
+    static URI internal(final URI uri, final String mediaUrl) {
+        if (uri.getPath() == null || !uri.getPath().startsWith("/media/")) {
+            return uri;
+        }
+
+        final String base = mediaUrl.endsWith("/") ? mediaUrl.substring(0, mediaUrl.length() - 1) : mediaUrl;
+
+        return URI.create(base + uri.getRawPath() + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery()));
     }
 }
