@@ -40,6 +40,7 @@ import java.util.UUID;
 import static nu.fgv.spexify.server.util.TestUuids.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -161,6 +162,27 @@ class AlbumRestructuringTest {
         assertThat(target.getConductor()).isEqualTo("Anna");
         assertThat(target.getYear()).isEqualTo(1995);
         verify(trackRepository, never()).delete(any());
+    }
+
+    @Test
+    void albumsOfOtherSpexOrNoneAreMergedAndTheTargetGetsTheirSpex() throws IOException {
+        final Album first = album(1, "Pärlor och Flugor 1");
+        final Album second = album(2, "Pärlor och Flugor 2");
+        final Album other = album(3, "Nobel");
+        final SpexRef nobel = new SpexRef();
+
+        nobel.setId(uuid(700));
+        nobel.setTitle("Nobel");
+        other.getSpex().add(nobel);
+        track(11, first, 1, "Ett", true, null);
+        track(21, second, 1, "Två", true, null);
+        track(31, other, 1, "Tre", false, null);
+
+        final AlbumRestructuring.MergeResult result = restructuring.merge(first.getUuid(), List.of(second.getUuid(), other.getUuid()));
+
+        assertThat(result).isEqualTo(new AlbumRestructuring.MergeResult(first.getUuid(), 2, 0, 2));
+        assertThat(first.getTracks()).extracting(Track::getTitle).containsExactly("Ett", "Två", "Tre");
+        assertThat(first.getSpex()).extracting(SpexRef::getId, SpexRef::getTitle).containsExactly(tuple(uuid(700), "Nobel"));
     }
 
     @Test

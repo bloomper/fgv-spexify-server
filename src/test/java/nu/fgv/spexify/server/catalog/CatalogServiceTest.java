@@ -248,6 +248,31 @@ class CatalogServiceTest {
     }
 
     @Test
+    void albumsAreFoundByPartOfTheirTitleCatalogueNumberOrSpexAndCountTheTracksWithAudio() {
+        as(TestCallers.editor());
+
+        final Album disc = album(3L, "Pärlor och Flugor", false);
+
+        disc.setCatalogueNumber("CSCD 003");
+        track(31L, disc, 1, "Ouvertyr").setFileExtension(null);
+        track(32L, disc, 2, "Finalen");
+        spex(published, uuid(7), null, uuid(1), "Chalmersspexet").setTitle("Kleopatra");
+        when(albumRepository.findByTrashedAtIsNullOrderByYearDescTitleAsc()).thenReturn(List.of(published, unpublished, disc));
+
+        assertThat(service.albums(filter("cscd"))).extracting(AlbumDto::title).containsExactly("Pärlor och Flugor");
+        assertThat(service.albums(filter("FLUGOR"))).extracting(AlbumDto::title).containsExactly("Pärlor och Flugor");
+        assertThat(service.albums(filter("kleo"))).extracting(AlbumDto::title).as("by a spex's title").containsExactly("Cleopatra");
+        assertThat(service.albums(filter("  "))).hasSize(3);
+        assertThat(service.albums(filter("nothing"))).isEmpty();
+        assertThat(service.albums(filter("cscd")).getFirst()).extracting(AlbumDto::trackCount, AlbumDto::audioTrackCount)
+                .containsExactly(2, 1);
+    }
+
+    private static AlbumFilter filter(final String q) {
+        return new AlbumFilter(null, null, null, true, null, null, null, null, null, q);
+    }
+
+    @Test
     void albumsOfAnOriginalIncludeThoseOfItsRevivalsAndCompilations() {
         as(TestCallers.listener());
 

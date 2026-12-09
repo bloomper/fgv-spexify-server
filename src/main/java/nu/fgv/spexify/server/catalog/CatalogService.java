@@ -206,6 +206,25 @@ public class CatalogService {
         return album.mainSpex() == null ? null : album.mainSpex().getCategoryId();
     }
 
+    /**
+     * Whether the text is part of the album's title, its catalogue number or one of its spex's titles, in any case; a
+     * blank text matches every album.
+     */
+    static boolean matches(final Album album, final @Nullable String text) {
+        if (text == null || text.isBlank()) {
+            return true;
+        }
+
+        final String q = text.strip().toLowerCase(Locale.ROOT);
+
+        return contains(album.getTitle(), q) || contains(album.getCatalogueNumber(), q)
+                || album.getSpex().stream().anyMatch(spex -> contains(spex.getTitle(), q));
+    }
+
+    private static boolean contains(final @Nullable String value, final String q) {
+        return value != null && value.toLowerCase(Locale.ROOT).contains(q);
+    }
+
     @Transactional(readOnly = true)
     public List<AlbumDto> albums(final @Nullable AlbumFilter filter) {
         final Caller caller = callerService.current();
@@ -224,6 +243,7 @@ public class CatalogService {
                 .filter(album -> filter == null || filter.kindId() == null || filter.kindId().equals(album.getKind().getUuid()))
                 .filter(album -> filter == null || filter.fromYear() == null || (album.getYear() != null && album.getYear() >= filter.fromYear()))
                 .filter(album -> filter == null || filter.toYear() == null || (album.getYear() != null && album.getYear() <= filter.toYear()))
+                .filter(album -> filter == null || matches(album, filter.q()))
                 .map(album -> toDto(album, caller))
                 .toList();
     }
@@ -235,7 +255,7 @@ public class CatalogService {
     @Transactional(readOnly = true)
     public List<TrackDto> listedTracks(final @Nullable AlbumFilter filter) {
         final Set<UUID> albums = albums(filter == null ? null : new AlbumFilter(filter.categoryId(), filter.year(), filter.spexId(),
-                false, filter.kindId(), filter.fromYear(), filter.toYear(), null, null))
+                false, filter.kindId(), filter.fromYear(), filter.toYear(), null, null, filter.q()))
                 .stream().map(AlbumDto::id).collect(Collectors.toSet());
 
         return trackRepository.findListed().stream()
@@ -1311,7 +1331,8 @@ public class CatalogService {
                 album.getNavidromeId(), tracks.size(), tracks.stream().mapToLong(Track::getDurationMs).sum(),
                 album.getCreatedAt(), album.getLastModifiedAt(), album.getCatalogueNumber(),
                 album.getMedium() == null ? null : AlbumMediumService.toDto(album.getMedium()), album.getReleased(),
-                album.getRecorded(), album.getConductor(), album.getBackCoverExtension() != null);
+                album.getRecorded(), album.getConductor(), album.getBackCoverExtension() != null,
+                (int) tracks.stream().filter(Track::hasAudio).count());
     }
 
     TrackDto toDto(final Track track) {

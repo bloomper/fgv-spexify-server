@@ -62,7 +62,8 @@ public final class CatalogDtos {
     }
 
     /**
-     * An album. The catalogue number, medium, dates, conductor and back cover make it an entry of the discography.
+     * An album. The catalogue number, medium, dates, conductor and back cover make it an entry of the discography;
+     * {@code audioTrackCount} says how many of its tracks have audio, the others being entries without it.
      */
     public record AlbumDto(UUID id, String title, @Nullable Integer year, AlbumKindService.AlbumKindDto kind,
                            @Nullable String description, List<AlbumSpexDto> spex, boolean hasCover,
@@ -70,7 +71,8 @@ public final class CatalogDtos {
                            @Nullable String navidromeId, int trackCount, double durationMs, Instant createdAt,
                            @Nullable Instant lastModifiedAt, @Nullable String catalogueNumber,
                            AlbumMediumService.@Nullable AlbumMediumDto medium, @Nullable String released,
-                           @Nullable String recorded, @Nullable String conductor, boolean hasBackCover) {
+                           @Nullable String recorded, @Nullable String conductor, boolean hasBackCover,
+                           int audioTrackCount) {
     }
 
     public record AlbumSpexDto(UUID id, @Nullable String title, @Nullable Integer year, @Nullable Boolean revival,
@@ -126,15 +128,23 @@ public final class CatalogDtos {
 
     /**
      * What to list of the albums. {@code fromYear} and {@code toYear} include their years; {@code liked} is about the
-     * caller.
+     * caller; {@code q} is part of the title, the catalogue number or a spex's title, in any case.
      */
     public record AlbumFilter(@Nullable UUID categoryId, @Nullable Integer year, @Nullable UUID spexId,
                               @Nullable Boolean includeUnpublished, @Nullable UUID kindId, @Nullable Integer fromYear,
-                              @Nullable Integer toYear, @Nullable Boolean liked, @Nullable AlbumSort sort) {
+                              @Nullable Integer toYear, @Nullable Boolean liked, @Nullable AlbumSort sort,
+                              @Nullable String q) {
 
         public AlbumFilter(final @Nullable UUID categoryId, final @Nullable Integer year, final @Nullable UUID spexId,
                            final @Nullable Boolean includeUnpublished) {
-            this(categoryId, year, spexId, includeUnpublished, null, null, null, null, null);
+            this(categoryId, year, spexId, includeUnpublished, null, null, null, null, null, null);
+        }
+
+        public AlbumFilter(final @Nullable UUID categoryId, final @Nullable Integer year, final @Nullable UUID spexId,
+                           final @Nullable Boolean includeUnpublished, final @Nullable UUID kindId,
+                           final @Nullable Integer fromYear, final @Nullable Integer toYear, final @Nullable Boolean liked,
+                           final @Nullable AlbumSort sort) {
+            this(categoryId, year, spexId, includeUnpublished, kindId, fromYear, toYear, liked, sort, null);
         }
     }
 
