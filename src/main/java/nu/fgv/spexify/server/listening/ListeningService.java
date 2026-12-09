@@ -166,7 +166,7 @@ public class ListeningService implements SubsonicActivityListener {
 
     private static @Nullable AlbumFilter listed(final @Nullable AlbumFilter filter) {
         return filter == null ? null : new AlbumFilter(filter.categoryId(), filter.year(), filter.spexId(), false, filter.kindId(),
-                filter.fromYear(), filter.toYear(), null, null);
+                filter.fromYear(), filter.toYear(), null, null, filter.q());
     }
 
     private static Map<UUID, Double> scores(final TopBy by, final Map<UUID, Totals> totals) {

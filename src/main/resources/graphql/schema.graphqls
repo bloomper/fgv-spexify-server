@@ -109,7 +109,8 @@ type Mutation {
     EDITOR. Merges albums into the target: their tracks move into it (files too), after its own. An entry without audio
     that has the number of a recording in the other album, e.g. the wiki's record next to the archive's recording, is
     folded into the recording, which takes its place and the melody, lyrics author, arranger and lyrics it lacks. The
-    target keeps its own fields and gets those it lacks; the other albums go to the trash, where they can be restored.
+    target keeps its own fields and gets those it lacks, the spex of the others among them (the albums need not share a
+    spex); the other albums go to the trash, where they can be restored.
     """
     albumsMerge(targetId: ID!, sourceIds: [ID!]!): AlbumMergeResult!
     """
@@ -283,6 +284,8 @@ input AlbumFilter {
     "Only albums the caller likes."
     liked: Boolean
     sort: AlbumSort
+    "Albums whose title, catalogue number or a spex's title contains this, in any case."
+    q: String
 }
 
 "How to order albums. Ties keep the default order: newest year first, then title."
@@ -406,6 +409,8 @@ type Album {
     "Listed tracks for listeners; every track not in the trash for EDITOR."
     tracks: [Track!]!
     trackCount: Int!
+    "How many of the tracks have audio; the others are entries of the discography without it."
+    audioTrackCount: Int!
     durationMs: Float!
     "Everyone's average rating, or null when nobody rated it."
     averageRating: Float
