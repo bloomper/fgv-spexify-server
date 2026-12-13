@@ -42,7 +42,7 @@ type Query {
     credits(kind: CreditKind!): [Credit!]!
     "USER. The listed tracks credited to a name, newest album first. The name is matched without regard to case."
     creditTracks(kind: CreditKind!, name: String!): [Track!]!
-    "USER. Listed tracks to play like a radio station. From a track: the track first, then tracks sharing its melody, original artist, performers, authors or spex. From an album: such tracks from other albums. Without either: listed tracks at random."
+    "USER. Listed tracks to play like a radio station. From a track: the track first, then tracks sharing its melody, original artist, performers, authors or spex. From an album: such tracks from other albums, then the album's own, shuffled. Without either: listed tracks at random."
     radio(trackId: ID, albumId: ID, limit: Int = 50): [Track!]!
     "EDITOR. Spex in Spexipedia, retired ones left out, matching a title or year, for linking an album: each original, then its revivals, newest original first. An original is included when only a revival matches."
     spexSearch(q: String!): [Spex!]!
