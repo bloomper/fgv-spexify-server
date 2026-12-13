@@ -76,7 +76,7 @@ public class SpexipediaClient {
             query NumberCredits($ids: [ID!]!) {
                 numbersByIds(ids: $ids) {
                     id originalTitle originalArtist
-                    credits { kind { id nameSv nameEn position } position credit { person { id name nickname } name } }
+                    credits { kind { id nameSv nameEn position } position credit { person { id name firstName lastName nickname } name } }
                 }
             }""";
     private static final String CHARACTERS = """
@@ -231,7 +231,8 @@ public class SpexipediaClient {
     public record CreditValue(@Nullable PersonNode person, @Nullable String name) {
     }
 
-    public record PersonNode(@Nullable String id, @Nullable String name, @Nullable String nickname) {
+    public record PersonNode(@Nullable String id, @Nullable String name, @Nullable String firstName,
+                             @Nullable String lastName, @Nullable String nickname) {
     }
 
     /**

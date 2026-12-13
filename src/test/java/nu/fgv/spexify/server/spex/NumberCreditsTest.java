@@ -65,10 +65,10 @@ class NumberCreditsTest {
 
         return new NumberCreditsNode(uuid(id).toString(), "Dancing Queen", "ABBA", List.of(
                 new CreditNode(arrangement, 0, new CreditValue(null, "Gästarrangören")),
-                new CreditNode(lyrics, 1, new CreditValue(new PersonNode(uuid(901).toString(), "Anna Andersson", "Ankan"), null)),
-                new CreditNode(lyrics, 0, new CreditValue(new PersonNode(uuid(902).toString(), null, "Bosse"), null)),
+                new CreditNode(lyrics, 1, new CreditValue(new PersonNode(uuid(901).toString(), "Anna Andersson", "Anna", "Andersson", "Ankan"), null)),
+                new CreditNode(lyrics, 0, new CreditValue(new PersonNode(uuid(902).toString(), null, null, null, "Bosse"), null)),
                 // An unpublished spexare comes without a name
-                new CreditNode(lyrics, 2, new CreditValue(new PersonNode(null, null, null), null)),
+                new CreditNode(lyrics, 2, new CreditValue(new PersonNode(null, null, null, null, null), null)),
                 new CreditNode(choreography, 0, new CreditValue(null, "Koreografen"))));
     }
 
@@ -90,8 +90,8 @@ class NumberCreditsTest {
         assertThat(info).isNotNull();
         assertThat(info.melody()).isEqualTo("Dancing Queen (ABBA)");
         assertThat(info.credits()).extracting(NumberCredits.Credit::name)
-                .containsExactly("Bosse", "Anna Andersson", "Gästarrangören", "Koreografen");
-        assertThat(credits.lyricsAuthors(info)).containsExactly("Bosse", "Anna Andersson");
+                .containsExactly("Bosse", "Anna ”Ankan” Andersson", "Gästarrangören", "Koreografen");
+        assertThat(credits.lyricsAuthors(info)).containsExactly("Bosse", "Anna ”Ankan” Andersson");
         assertThat(credits.arrangers(info)).containsExactly("Gästarrangören");
         assertThat(info.credits().getFirst().spexareId()).isEqualTo(uuid(902));
     }
