@@ -100,7 +100,7 @@ public class NumberCredits {
     private static @Nullable Credit toCredit(final SpexipediaClient.CreditNode node) {
         final SpexipediaClient.PersonNode person = node.credit() == null ? null : node.credit().person();
         final String name = person != null
-                ? (StringUtils.hasText(person.name()) ? person.name() : person.nickname())
+                ? SpexareName.label(person.name(), person.firstName(), person.lastName(), person.nickname())
                 : node.credit() == null ? null : node.credit().name();
 
         // An unpublished spexare comes without a name and is left out, as on Spexipedia's pages
@@ -186,8 +186,8 @@ public class NumberCredits {
     }
 
     /**
-     * One credit of a number: its kind, and the spexare (as Spexipedia shows them to a logged-in user) or the name of
-     * someone outside FGV.
+     * One credit of a number: its kind, and the spexare (as Spexipedia shows them to a logged-in user, nicknames in
+     * quotes between the given names and the surname: {@link SpexareName}) or the name of someone outside FGV.
      */
     public record Credit(UUID kindId, String kindNameSv, String kindNameEn, int kindPosition, int position,
                          @Nullable UUID spexareId, String name) {
