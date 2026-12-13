@@ -126,14 +126,27 @@ class BrowseServiceTest {
     }
 
     @Test
-    void radioFromAnAlbumLeavesTheAlbumOutAndRadioNeedsAtMostOneSeed() {
+    void radioFromAnAlbumPlaysOtherAlbumsFirstThenItsOwnAndRadioNeedsAtMostOneSeed() {
         final Track seed = track(1, "Seed", uuid(90), "Kungen", null);
         final Track other = track(2, "Other", uuid(91), "Kungen", null);
 
         when(trackRepository.findListed()).thenReturn(List.of(seed, other));
 
-        assertThat(service.radio(null, seed.getAlbum().getUuid(), 10)).extracting(TrackDto::title).containsExactly("Other");
+        assertThat(service.radio(null, seed.getAlbum().getUuid(), 10)).extracting(TrackDto::title).containsExactly("Other", "Seed");
+        assertThat(service.radio(null, seed.getAlbum().getUuid(), 1)).extracting(TrackDto::title).containsExactly("Other");
         assertThat(service.radio(null, null, 10)).hasSize(2);
         assertThatThrownBy(() -> service.radio(uuid(1), uuid(1001), 10)).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void radioFromTheOnlyAlbumPlaysItsOwnTracks() {
+        final Track first = track(1, "First", uuid(90), "Kungen", null);
+        final Track second = track(2, "Second", uuid(90), "Kungen", null);
+
+        second.setAlbum(first.getAlbum());
+        when(trackRepository.findListed()).thenReturn(List.of(first, second));
+
+        assertThat(service.radio(null, first.getAlbum().getUuid(), 10)).extracting(TrackDto::title)
+                .containsExactlyInAnyOrder("First", "Second");
     }
 }

@@ -31,6 +31,7 @@ import java.text.Collator;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -148,18 +149,23 @@ public class BrowseService {
      * performers, authors and arrangers, and the same spex.
      */
     int score(final Track seed, final Track track) {
+        return score(seed, keys(seed), track, keys(track));
+    }
+
+    private int score(final Track seed, final Map<CreditKind, Set<String>> seedKeys, final Track track,
+                      final Map<CreditKind, Set<String>> trackKeys) {
         int score = 0;
 
-        if (shares(seed, track, CreditKind.MELODY)) {
+        if (shares(seedKeys, trackKeys, CreditKind.MELODY)) {
             score += 8;
         }
-        if (shares(seed, track, CreditKind.ORIGINAL_ARTIST)) {
+        if (shares(seedKeys, trackKeys, CreditKind.ORIGINAL_ARTIST)) {
             score += 4;
         }
-        if (shares(seed, track, CreditKind.PERFORMER)) {
+        if (shares(seedKeys, trackKeys, CreditKind.PERFORMER)) {
             score += 3;
         }
-        if (shares(seed, track, CreditKind.LYRICS_AUTHOR) || shares(seed, track, CreditKind.ARRANGER)) {
+        if (shares(seedKeys, trackKeys, CreditKind.LYRICS_AUTHOR) || shares(seedKeys, trackKeys, CreditKind.ARRANGER)) {
             score += 2;
         }
         if (sameSpex(seed.getAlbum(), track.getAlbum())) {
@@ -175,10 +181,23 @@ public class BrowseService {
         return a.getSpex().stream().anyMatch(ref -> b.isAbout(ref.familyId()));
     }
 
-    private boolean shares(final Track a, final Track b, final CreditKind kind) {
-        final Set<String> names = new HashSet<>(names(a, kind).stream().map(BrowseService::key).toList());
+    private static boolean shares(final Map<CreditKind, Set<String>> a, final Map<CreditKind, Set<String>> b, final CreditKind kind) {
+        final Set<String> names = a.getOrDefault(kind, Set.of());
 
-        return names(b, kind).stream().map(BrowseService::key).anyMatch(names::contains);
+        return b.getOrDefault(kind, Set.of()).stream().anyMatch(names::contains);
+    }
+
+    /**
+     * A track's names by kind, compared without regard to case. Worked out once per track, so that radio asks for a
+     * number's credits once per track rather than once per pair of tracks.
+     */
+    private Map<CreditKind, Set<String>> keys(final Track track) {
+        final Map<CreditKind, Set<String>> keys = new EnumMap<>(CreditKind.class);
+
+        for (final CreditKind kind : CreditKind.values()) {
+            keys.put(kind, new HashSet<>(names(track, kind).stream().map(BrowseService::key).toList()));
+        }
+        return keys;
     }
 
     @Transactional(readOnly = true)
@@ -217,7 +236,8 @@ public class BrowseService {
 
     /**
      * Listed tracks to play one after another. Related tracks come first, in an order that differs every time; the rest
-     * is filled up at random.
+     * is filled up at random. From an album, tracks of other albums come first and the album's own tracks, shuffled,
+     * fill up what is left, so that an album that is the only one, or nearly, still has a station.
      */
     @Transactional(readOnly = true)
     public List<TrackDto> radio(final @Nullable UUID trackId, final @Nullable UUID albumId, final int limit) {
@@ -240,9 +260,15 @@ public class BrowseService {
         final Set<Long> seedIds = new HashSet<>(seeds.stream().map(Track::getId).toList());
         final List<Track> candidates = new ArrayList<>(listed.stream().filter(track -> !seedIds.contains(track.getId())).toList());
         final Map<Long, Double> rank = new LinkedHashMap<>();
+        final List<Map<CreditKind, Set<String>>> seedKeys = seeds.stream().map(this::keys).toList();
 
         for (final Track candidate : candidates) {
-            final int score = seeds.stream().mapToInt(seed -> score(seed, candidate)).max().orElse(0);
+            final Map<CreditKind, Set<String>> candidateKeys = seeds.isEmpty() ? Map.of() : keys(candidate);
+            int score = 0;
+
+            for (int i = 0; i < seeds.size(); i++) {
+                score = Math.max(score, score(seeds.get(i), seedKeys.get(i), candidate, candidateKeys));
+            }
 
             // A little chance keeps equally good tracks from always coming in the same order
             rank.put(candidate.getId(), score + random.nextDouble() * 1.5);
@@ -258,6 +284,12 @@ public class BrowseService {
             Collections.shuffle(candidates, random);
         }
         candidates.stream().limit(Math.max(size - result.size(), 0)).forEach(result::add);
+        if (albumId != null && result.size() < size) {
+            final List<Track> own = new ArrayList<>(seeds);
+
+            Collections.shuffle(own, random);
+            own.stream().limit(size - result.size()).forEach(result::add);
+        }
         return result.stream().map(catalogService::toDto).toList();
     }
 }
