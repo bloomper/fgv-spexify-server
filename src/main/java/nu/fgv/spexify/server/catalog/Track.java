@@ -16,7 +16,9 @@
 
 package nu.fgv.spexify.server.catalog;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -26,6 +28,7 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OrderColumn;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
@@ -35,6 +38,8 @@ import nu.fgv.spexify.server.util.Uuids;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -77,17 +82,17 @@ public class Track extends AbstractAuditable {
     @Column(name = "title", nullable = false)
     private String title;
 
-    @Column(name = "performers")
-    private @Nullable String performers;
-
     @Column(name = "melody")
     private @Nullable String melody;
 
-    @Column(name = "lyrics_author")
-    private @Nullable String lyricsAuthor;
-
-    @Column(name = "arranger")
-    private @Nullable String arranger;
+    /**
+     * Who the track credits as performers, lyrics authors and arrangers, in order per kind. A track that is a recording
+     * of a Spexipedia number takes its lyrics authors and arrangers from the number instead and keeps only performers.
+     */
+    @ElementCollection
+    @CollectionTable(name = "track_person", joinColumns = @JoinColumn(name = "track_id"))
+    @OrderColumn(name = "position")
+    private List<TrackPerson> people = new ArrayList<>();
 
     @Column(name = "lyrics")
     private @Nullable String lyrics;
@@ -220,5 +225,23 @@ public class Track extends AbstractAuditable {
 
     public String fileName() {
         return uuid + "." + fileExtension;
+    }
+
+    /**
+     * The people the track itself credits with the kind, in order.
+     */
+    public List<TrackPerson> peopleOf(final CreditKind kind) {
+        return people.stream().filter(person -> person.getKind() == kind).toList();
+    }
+
+    /**
+     * Replaces the people credited with the kind, keeping the others; the new ones come after them.
+     */
+    public void setPeopleOf(final CreditKind kind, final List<TrackPerson> replacement) {
+        final List<TrackPerson> kept = people.stream().filter(person -> person.getKind() != kind).toList();
+
+        people.clear();
+        people.addAll(kept);
+        people.addAll(replacement);
     }
 }

@@ -175,10 +175,11 @@ public class SpexifyImport {
         @Override
         public UUID apply(final ImportTrack record, final @Nullable UUID existing, final Batch batch) {
             final UUID album = engine.recordOf(ALBUM, record.albumSourceKey());
+            // An import names people as the old records print them; they are credited as written, as people outside FGV
             final CatalogDtos.TrackInput input = new CatalogDtos.TrackInput(record.discNumber() == null ? 1 : record.discNumber(),
-                    record.trackNumber() == null ? 1 : record.trackNumber(), record.title(), record.performers(), record.melody(),
-                    record.lyricsAuthor(), record.arranger(), record.lyrics(), Boolean.TRUE.equals(record.lyricsSynced()),
-                    record.side());
+                    record.trackNumber() == null ? 1 : record.trackNumber(), record.title(), CatalogService.named(record.performers()),
+                    record.melody(), CatalogService.named(record.lyricsAuthor()), CatalogService.named(record.arranger()),
+                    record.lyrics(), Boolean.TRUE.equals(record.lyricsSynced()), record.side());
 
             if (record.file() == null) {
                 if (album == null) {

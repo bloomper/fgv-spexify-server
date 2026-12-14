@@ -237,14 +237,10 @@ public class AlbumRestructuring {
         if (blank(keep.getMelody())) {
             keep.setMelody(from.getMelody());
         }
-        if (blank(keep.getLyricsAuthor())) {
-            keep.setLyricsAuthor(from.getLyricsAuthor());
-        }
-        if (blank(keep.getArranger())) {
-            keep.setArranger(from.getArranger());
-        }
-        if (blank(keep.getPerformers())) {
-            keep.setPerformers(from.getPerformers());
+        for (final CreditKind kind : TrackPerson.KINDS) {
+            if (keep.peopleOf(kind).isEmpty()) {
+                keep.setPeopleOf(kind, from.peopleOf(kind).stream().map(TrackPerson::copy).toList());
+            }
         }
         if (blank(keep.getLyrics()) && !blank(from.getLyrics())) {
             keep.setLyrics(from.getLyrics());

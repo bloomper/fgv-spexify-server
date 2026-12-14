@@ -17,6 +17,7 @@
 package nu.fgv.spexify.server.catalog;
 
 import nu.fgv.spexify.server.catalog.CatalogDtos.CreditDto;
+import nu.fgv.spexify.server.catalog.CatalogDtos.PersonDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.TrackDto;
 import nu.fgv.spexify.server.user.CallerService;
 import nu.fgv.spexify.server.util.error.BadRequestException;
@@ -87,32 +88,55 @@ public class BrowseService {
     }
 
     /**
-     * The names a track is credited to for the kind, as written, without blanks or duplicates. A track that is a recording of a Spexipedia number has the number's melody,
-     * lyrics authors and arrangers; its performers are its own.
+     * Spexregister's spexare, whom tracks credit by id; set by Spring, absent in some unit tests.
      */
-    List<String> names(final Track track, final CreditKind kind) {
-        if (track.getNumberId() != null && numberCredits != null && kind != CreditKind.PERFORMER) {
-            final nu.fgv.spexify.server.spex.NumberCredits.Info info = numberCredits.of(track.getNumberId());
-            final String melody = info == null ? null : info.melody();
+    private nu.fgv.spexify.server.spexare.@Nullable SpexareDirectory spexareDirectory;
 
-            return switch (kind) {
-                case LYRICS_AUTHOR -> numberCredits.lyricsAuthors(info);
-                case ARRANGER -> numberCredits.arrangers(info);
-                case MELODY -> StringUtils.hasText(melody) ? List.of(melody.strip()) : List.of();
-                case ORIGINAL_ARTIST -> originalArtist(melody);
-                case PERFORMER -> List.of();
-            };
-        }
-        return switch (kind) {
-            case PERFORMER -> split(track.getPerformers());
-            case LYRICS_AUTHOR -> split(track.getLyricsAuthor());
-            case ARRANGER -> split(track.getArranger());
-            case MELODY -> StringUtils.hasText(track.getMelody()) ? List.of(track.getMelody().strip()) : List.of();
-            case ORIGINAL_ARTIST -> originalArtist(track.getMelody());
-        };
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSpexareDirectory(final nu.fgv.spexify.server.spexare.SpexareDirectory spexareDirectory) {
+        this.spexareDirectory = spexareDirectory;
     }
 
-    static List<String> split(final @Nullable String value) {
+    /**
+     * Who and what a track is credited to, by kind, without blanks or duplicates: its people ({@link TrackPeople}),
+     * leaving out spexare without a name, and the melody and its original artist as written. A track that is a
+     * recording of a Spexipedia number has the number's melody, lyrics authors and arrangers; its performers are its
+     * own.
+     */
+    Map<CreditKind, List<PersonDto>> credited(final Track track) {
+        final Map<CreditKind, List<PersonDto>> result = new EnumMap<>(CreditKind.class);
+        final String melody;
+
+        if (track.getNumberId() != null) {
+            final nu.fgv.spexify.server.spex.NumberCredits.Info info = numberCredits == null ? null : numberCredits.of(track.getNumberId());
+
+            melody = info == null ? null : info.melody();
+        } else {
+            melody = track.getMelody();
+        }
+        for (final CreditKind kind : CreditKind.values()) {
+            result.put(kind, new ArrayList<>());
+        }
+        for (final PersonDto person : TrackPeople.of(track, numberCredits, spexareDirectory)) {
+            if (person.name() != null && result.get(person.kind()).stream().noneMatch(other -> key(other).equals(key(person)))) {
+                result.get(person.kind()).add(person);
+            }
+        }
+        if (StringUtils.hasText(melody)) {
+            result.get(CreditKind.MELODY).add(new PersonDto(CreditKind.MELODY, melody.strip(), null));
+        }
+        originalArtist(melody).forEach(name -> result.get(CreditKind.ORIGINAL_ARTIST).add(new PersonDto(CreditKind.ORIGINAL_ARTIST, name, null)));
+        return result;
+    }
+
+    /**
+     * Who is the same: a spexare by id, anyone else by name without regard to case.
+     */
+    static String key(final PersonDto person) {
+        return person.spexareId() != null ? "s:" + person.spexareId() : "n:" + key(Objects.requireNonNull(person.name()));
+    }
+
+    public static List<String> split(final @Nullable String value) {
         if (!StringUtils.hasText(value)) {
             return List.of();
         }
@@ -188,48 +212,58 @@ public class BrowseService {
     }
 
     /**
-     * A track's names by kind, compared without regard to case. Worked out once per track, so that radio asks for a
+     * Who a track is credited to by kind ({@link #key(PersonDto)}). Worked out once per track, so that radio asks for a
      * number's credits once per track rather than once per pair of tracks.
      */
     private Map<CreditKind, Set<String>> keys(final Track track) {
         final Map<CreditKind, Set<String>> keys = new EnumMap<>(CreditKind.class);
 
-        for (final CreditKind kind : CreditKind.values()) {
-            keys.put(kind, new HashSet<>(names(track, kind).stream().map(BrowseService::key).toList()));
-        }
+        credited(track).forEach((kind, people) -> keys.put(kind, new HashSet<>(people.stream().map(BrowseService::key).toList())));
         return keys;
     }
 
+    /**
+     * Everyone credited with the kind in the listed tracks, a spexare once by the name Spexregister has for them and
+     * anyone else by name, regardless of case, with how many tracks each, in Swedish order.
+     */
     @Transactional(readOnly = true)
     public List<CreditDto> credits(final CreditKind kind) {
         callerService.current().requireUser();
 
-        final Map<String, String> display = new LinkedHashMap<>();
+        final Map<String, PersonDto> display = new LinkedHashMap<>();
         final Map<String, Integer> counts = new LinkedHashMap<>();
 
         for (final Track track : trackRepository.findListed()) {
-            for (final String name : names(track, kind)) {
-                display.putIfAbsent(key(name), name);
-                counts.merge(key(name), 1, Integer::sum);
+            for (final PersonDto person : credited(track).get(kind)) {
+                display.putIfAbsent(key(person), person);
+                counts.merge(key(person), 1, Integer::sum);
             }
         }
 
         final Collator collator = Collator.getInstance(Locale.forLanguageTag("sv"));
 
         return counts.entrySet().stream()
-                .map(entry -> new CreditDto(display.get(entry.getKey()), entry.getValue()))
+                .map(entry -> new CreditDto(Objects.requireNonNull(display.get(entry.getKey()).name()), entry.getValue(),
+                        display.get(entry.getKey()).spexareId()))
                 .sorted(Comparator.comparing(CreditDto::name, collator))
                 .toList();
     }
 
+    /**
+     * The listed tracks credited with the kind to a spexare (spexareId), or to someone else by name regardless of case.
+     * Exactly one of the two is given.
+     */
     @Transactional(readOnly = true)
-    public List<TrackDto> creditTracks(final CreditKind kind, final String name) {
+    public List<TrackDto> creditTracks(final CreditKind kind, final @Nullable String name, final @Nullable UUID spexareId) {
         callerService.current().requireUser();
+        if ((spexareId == null) == !StringUtils.hasText(name)) {
+            throw new BadRequestException("error.credit.invalid");
+        }
 
-        final String wanted = key(name);
+        final String wanted = spexareId != null ? "s:" + spexareId : "n:" + key(Objects.requireNonNull(name));
 
         return trackRepository.findListed().stream()
-                .filter(track -> names(track, kind).stream().map(BrowseService::key).anyMatch(wanted::equals))
+                .filter(track -> credited(track).get(kind).stream().map(BrowseService::key).anyMatch(wanted::equals))
                 .map(catalogService::toDto)
                 .toList();
     }

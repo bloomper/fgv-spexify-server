@@ -121,7 +121,7 @@ class AlbumRestructuringTest {
         final Track extra = track(22, audio, 9, "Reprise", true, null);
 
         entry.setMelody("Ur Karl XII");
-        entry.setLyricsAuthor("Pelle");
+        entry.setPeopleOf(CreditKind.LYRICS_AUTHOR, List.of(TrackPerson.named(CreditKind.LYRICS_AUTHOR, "Pelle")));
         wiki.setCatalogueNumber("CCD 002");
 
         final AlbumRestructuring.MergeResult result = restructuring.merge(wiki.getUuid(), List.of(audio.getUuid()));
@@ -131,7 +131,7 @@ class AlbumRestructuringTest {
         assertThat(recording.getAlbum()).isSameAs(wiki);
         assertThat(recording.getTrackNumber()).isEqualTo(1);
         assertThat(recording.getMelody()).isEqualTo("Ur Karl XII");
-        assertThat(recording.getLyricsAuthor()).isEqualTo("Pelle");
+        assertThat(recording.peopleOf(CreditKind.LYRICS_AUTHOR)).extracting(TrackPerson::getName).containsExactly("Pelle");
         assertThat(wiki.getTracks()).containsExactly(recording, other, extra);
         // The track moved in continues after the album's own numbers
         assertThat(extra.getTrackNumber()).isEqualTo(3);

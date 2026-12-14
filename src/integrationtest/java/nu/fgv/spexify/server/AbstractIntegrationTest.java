@@ -102,6 +102,7 @@ public abstract class AbstractIntegrationTest {
     protected static final String SPEX_ID = "00000000-0000-7000-8000-000000000001";
     protected static final String NUMBER_ID = "00000000-0000-7000-8000-0000000000b1";
     protected static final WireMockServer SPEXIPEDIA = new WireMockServer(options().dynamicPort());
+    protected static final WireMockServer SPEXREGISTER = new WireMockServer(options().dynamicPort());
     protected static final WireMockServer SPEXFLIX = new WireMockServer(options().dynamicPort());
     protected static final WireMockServer ARCHIVE = new WireMockServer(options().dynamicPort());
     // An editor who also has access to Spexarkivet, and so sees sheet music
@@ -135,6 +136,7 @@ public abstract class AbstractIntegrationTest {
         SPEXIPEDIA.start();
         SPEXFLIX.start();
         ARCHIVE.start();
+        SPEXREGISTER.start();
         prepareKeycloak();
     }
 
@@ -162,6 +164,7 @@ public abstract class AbstractIntegrationTest {
         // Tests pull the feed themselves
         registry.add("spexify.spexipedia.sync-enabled", () -> "false");
         registry.add("spexify.spexflix.graphql-url", () -> SPEXFLIX.baseUrl() + "/api/graphql");
+        registry.add("spexify.spexregister.graphql-url", () -> SPEXREGISTER.baseUrl() + "/api/graphql");
         registry.add("spexify.archive.graphql-url", () -> ARCHIVE.baseUrl() + "/api/graphql");
         registry.add("spexify.archive.web-url", () -> "https://arkiv.test");
     }
@@ -409,6 +412,22 @@ public abstract class AbstractIntegrationTest {
                 .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("{\"data\": {\"spexifySheetMusic\": []}}")));
     }
 
+    /**
+     * Spexregister answering with the given published spexare, each {@code {"id": ..., "nickname": ..., "name": ...}},
+     * for names and searches alike; no spexare by default, so that no test makes Spexify leave it alone after a failure.
+     */
+    protected static void spexregisterUp(final String... spexare) {
+        final String list = "[" + String.join(", ", spexare) + "]";
+
+        SPEXREGISTER.resetAll();
+        SPEXREGISTER.stubFor(post(urlEqualTo("/api/graphql"))
+                .withRequestBody(containing("MediaSpexareSearch"))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("{\"data\": {\"mediaSpexareSearch\": " + list + "}}")));
+        SPEXREGISTER.stubFor(post(urlEqualTo("/api/graphql"))
+                .withRequestBody(containing("query MediaSpexare("))
+                .willReturn(aResponse().withHeader("Content-Type", "application/json").withBody("{\"data\": {\"mediaSpexare\": " + list + "}}")));
+    }
+
     protected static void spexipediaDown() {
         SPEXIPEDIA.resetAll();
         SPEXIPEDIA.stubFor(post(urlEqualTo("/api/graphql")).willReturn(aResponse().withStatus(503)));
@@ -426,8 +445,9 @@ public abstract class AbstractIntegrationTest {
 
     @BeforeEach
     void resetState() throws IOException {
+        spexregisterUp();
         jdbcClient.sql("SET FOREIGN_KEY_CHECKS = 0").update();
-        for (final String table : List.of("import_key", "audit_entry", "score_sync", "lyrics_revision", "api_key", "app_password", "track", "album_spex", "album", "upload_session", "app_user", "spexipedia_category")) {
+        for (final String table : List.of("import_key", "audit_entry", "score_sync", "lyrics_revision", "api_key", "app_password", "track_person", "track", "album_spex", "album", "upload_session", "app_user", "spexipedia_category")) {
             jdbcClient.sql("TRUNCATE TABLE " + table).update();
         }
         jdbcClient.sql("SET FOREIGN_KEY_CHECKS = 1").update();

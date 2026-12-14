@@ -159,24 +159,30 @@ public class NumberCredits {
     }
 
     /**
-     * The names credited with the kind that is a track's lyrics author.
+     * The credits with the kind that is a track's lyrics author, in order, each person once.
      */
-    public List<String> lyricsAuthors(final @Nullable Info info) {
-        return names(info, lyricsKind);
+    public List<Credit> lyricsAuthors(final @Nullable Info info) {
+        return credits(info, lyricsKind);
     }
 
     /**
-     * The names credited with the kind that is a track's arranger.
+     * The credits with the kind that is a track's arranger, in order, each person once.
      */
-    public List<String> arrangers(final @Nullable Info info) {
-        return names(info, arrangementKind);
+    public List<Credit> arrangers(final @Nullable Info info) {
+        return credits(info, arrangementKind);
     }
 
-    private static List<String> names(final @Nullable Info info, final @Nullable UUID kind) {
+    private static List<Credit> credits(final @Nullable Info info, final @Nullable UUID kind) {
         if (info == null || kind == null) {
             return List.of();
         }
-        return info.credits().stream().filter(credit -> kind.equals(credit.kindId())).map(Credit::name).distinct().toList();
+
+        final Set<String> seen = new HashSet<>();
+
+        return info.credits().stream()
+                .filter(credit -> kind.equals(credit.kindId()))
+                .filter(credit -> seen.add(credit.spexareId() != null ? credit.spexareId().toString() : "name:" + credit.name()))
+                .toList();
     }
 
     /**

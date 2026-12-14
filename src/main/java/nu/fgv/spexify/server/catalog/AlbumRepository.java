@@ -68,8 +68,9 @@ public interface AlbumRepository extends JpaRepository<Album, Long> {
             WHERE a.trashedAt IS NULL AND (:editor = TRUE OR a.published = TRUE)
               AND (LOWER(a.title) LIKE :q OR LOWER(s.title) LIKE :q OR LOWER(a.description) LIKE :q
                    OR (t.trashedAt IS NULL AND (:editor = TRUE OR t.published = TRUE)
-                       AND (LOWER(t.title) LIKE :q OR LOWER(t.performers) LIKE :q OR LOWER(t.melody) LIKE :q
-                            OR LOWER(t.lyrics) LIKE :q)))
+                       AND (LOWER(t.title) LIKE :q OR LOWER(t.melody) LIKE :q OR LOWER(t.lyrics) LIKE :q
+                            OR EXISTS (SELECT 1 FROM Track x JOIN x.people p WHERE x = t AND p.kind = nu.fgv.spexify.server.catalog.CreditKind.PERFORMER
+                                       AND (LOWER(p.name) LIKE :q OR p.spexareId IN :spexare)))))
             ORDER BY a.year DESC, a.title ASC""")
-    List<Album> search(@Param("q") String pattern, @Param("editor") boolean editor);
+    List<Album> search(@Param("q") String pattern, @Param("spexare") java.util.Collection<UUID> spexare, @Param("editor") boolean editor);
 }

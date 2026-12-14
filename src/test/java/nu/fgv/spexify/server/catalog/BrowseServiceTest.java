@@ -19,6 +19,7 @@ package nu.fgv.spexify.server.catalog;
 import nu.fgv.spexify.server.TestCallers;
 import nu.fgv.spexify.server.catalog.CatalogDtos.CreditDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.TrackDto;
+import nu.fgv.spexify.server.spexare.SpexareDirectory;
 import nu.fgv.spexify.server.user.CallerService;
 import nu.fgv.spexify.server.util.error.BadRequestException;
 import org.junit.jupiter.api.BeforeEach;
@@ -28,6 +29,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Random;
 import java.util.UUID;
 
@@ -71,7 +73,8 @@ class BrowseServiceTest {
         track.setUuid(uuid(id));
         track.setAlbum(album);
         track.setTitle(title);
-        track.setPerformers(performers);
+        track.setPeopleOf(CreditKind.PERFORMER, BrowseService.split(performers).stream()
+                .map(name -> TrackPerson.named(CreditKind.PERFORMER, name)).toList());
         track.setMelody(melody);
         return track;
     }
@@ -108,7 +111,7 @@ class BrowseServiceTest {
         assertThat(service.credits(CreditKind.PERFORMER)).containsExactly(
                 new CreditDto("Anna", 1), new CreditDto("Kören", 2), new CreditDto("Örjan", 1));
         assertThat(service.credits(CreditKind.ORIGINAL_ARTIST)).containsExactly(new CreditDto("ABBA", 2));
-        assertThat(service.creditTracks(CreditKind.PERFORMER, "KÖREN")).extracting(TrackDto::title).containsExactly("A", "B");
+        assertThat(service.creditTracks(CreditKind.PERFORMER, "KÖREN", null)).extracting(TrackDto::title).containsExactly("A", "B");
     }
 
     @Test
@@ -148,5 +151,46 @@ class BrowseServiceTest {
 
         assertThat(service.radio(null, first.getAlbum().getUuid(), 10)).extracting(TrackDto::title)
                 .containsExactlyInAnyOrder("First", "Second");
+    }
+
+    @Test
+    void aSpexareIsCountedByIdUnderTheNameSpexregisterHasAndAnUnnamedOneIsLeftOut() {
+        final SpexareDirectory directory = mock(SpexareDirectory.class);
+        final Track first = track(1, "A", uuid(90), "Kören", null);
+        final Track second = track(2, "B", uuid(90), "Bertil Basson", null);
+        final Track third = track(3, "C", uuid(91), null, null);
+
+        first.getPeople().add(TrackPerson.spexare(CreditKind.PERFORMER, uuid(70)));
+        second.getPeople().add(TrackPerson.spexare(CreditKind.PERFORMER, uuid(70)));
+        third.getPeople().add(TrackPerson.spexare(CreditKind.PERFORMER, uuid(71)));
+        service.setSpexareDirectory(directory);
+        when(directory.names(any())).thenAnswer(invocation -> {
+            final java.util.Collection<UUID> ids = invocation.getArgument(0);
+
+            return ids.contains(uuid(70)) ? Map.of(uuid(70), "Bertil ”Basen” Basson") : Map.of();
+        });
+        when(trackRepository.findListed()).thenReturn(List.of(first, second, third));
+
+        // The name typed for someone else stays apart from the spexare it may be written like
+        assertThat(service.credits(CreditKind.PERFORMER)).containsExactly(
+                new CreditDto("Bertil Basson", 1), new CreditDto("Bertil ”Basen” Basson", 2, uuid(70)), new CreditDto("Kören", 1));
+        assertThat(service.creditTracks(CreditKind.PERFORMER, null, uuid(70))).extracting(TrackDto::title).containsExactly("A", "B");
+        assertThat(service.creditTracks(CreditKind.PERFORMER, "bertil basson", null)).extracting(TrackDto::title).containsExactly("B");
+        assertThat(service.creditTracks(CreditKind.PERFORMER, null, uuid(71))).isEmpty();
+        assertThatThrownBy(() -> service.creditTracks(CreditKind.PERFORMER, "Kören", uuid(70))).isInstanceOf(BadRequestException.class);
+    }
+
+    @Test
+    void radioCountsTheSameSpexareAsSharedPerformers() {
+        final Track seed = track(1, "Seed", uuid(90), null, null);
+        final Track same = track(2, "Same spexare", uuid(91), null, null);
+        final Track other = track(3, "Other", uuid(92), "Någon", null);
+
+        seed.getPeople().add(TrackPerson.spexare(CreditKind.PERFORMER, uuid(70)));
+        same.getPeople().add(TrackPerson.spexare(CreditKind.PERFORMER, uuid(70)));
+        when(trackRepository.findListed()).thenReturn(List.of(other, same, seed));
+        service.setSpexareDirectory(mock(SpexareDirectory.class, invocation -> Map.of(uuid(70), "Bertil")));
+
+        assertThat(service.radio(uuid(1), null, 10)).extracting(TrackDto::title).containsExactly("Seed", "Same spexare", "Other");
     }
 }

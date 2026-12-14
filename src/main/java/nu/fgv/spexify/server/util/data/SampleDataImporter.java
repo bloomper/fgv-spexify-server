@@ -26,9 +26,12 @@ import nu.fgv.spexify.server.catalog.AlbumCollectionRepository;
 import nu.fgv.spexify.server.catalog.AlbumKind;
 import nu.fgv.spexify.server.catalog.AlbumKindRepository;
 import nu.fgv.spexify.server.catalog.AlbumRepository;
+import nu.fgv.spexify.server.catalog.BrowseService;
+import nu.fgv.spexify.server.catalog.CreditKind;
 import nu.fgv.spexify.server.catalog.Location;
 import nu.fgv.spexify.server.catalog.SpexRef;
 import nu.fgv.spexify.server.catalog.Track;
+import nu.fgv.spexify.server.catalog.TrackPerson;
 import nu.fgv.spexify.server.catalog.TrackRepository;
 import nu.fgv.spexify.server.config.SpexifyProperties;
 import nu.fgv.spexify.server.listening.ListeningService;
@@ -100,7 +103,7 @@ public class SampleDataImporter {
     static final String NO_ACCESS = "no-access@fgv.nu";
     private static final int SPEXIPEDIA_ATTEMPTS = 30;
     private static final Duration SPEXIPEDIA_RETRY_INTERVAL = Duration.ofSeconds(10);
-    private static final List<String> TABLES = List.of("audit_entry", "score_sync", "lyrics_revision", "album_collection_album", "album_collection", "track_listening", "album_listening", "api_key", "app_password", "track", "album_spex", "album", "upload_session", "app_user");
+    private static final List<String> TABLES = List.of("audit_entry", "score_sync", "lyrics_revision", "album_collection_album", "album_collection", "track_listening", "album_listening", "api_key", "app_password", "track_person", "track", "album_spex", "album", "upload_session", "app_user");
 
     private final SpexifyProperties properties;
     private final Environment environment;
@@ -542,13 +545,15 @@ public class SampleDataImporter {
                 track.setNumberTitle(linked.title());
                 track.setNumberKindId(linked.kindId());
             }
-            track.setPerformers(SampleCatalog.PERFORMERS.get(random.nextInt(SampleCatalog.PERFORMERS.size())));
+            track.setPeopleOf(CreditKind.PERFORMER, BrowseService.split(SampleCatalog.PERFORMERS.get(random.nextInt(SampleCatalog.PERFORMERS.size())))
+                    .stream().map(name -> TrackPerson.named(CreditKind.PERFORMER, name)).toList());
             // A track of a number takes the melody and credits from Spexipedia
             if (track.getNumberId() == null) {
                 if (random.nextInt(3) > 0) {
                     track.setMelody(SampleCatalog.MELODIES.get(random.nextInt(SampleCatalog.MELODIES.size())));
                 }
-                track.setLyricsAuthor(SampleCatalog.LYRICS_AUTHORS.get(random.nextInt(SampleCatalog.LYRICS_AUTHORS.size())));
+                track.setPeopleOf(CreditKind.LYRICS_AUTHOR,
+                        List.of(TrackPerson.named(CreditKind.LYRICS_AUTHOR, SampleCatalog.LYRICS_AUTHORS.get(random.nextInt(SampleCatalog.LYRICS_AUTHORS.size())))));
             }
             if (number % 4 == 1) {
                 track.setLyrics(SampleCatalog.SYNCED_LYRICS);
