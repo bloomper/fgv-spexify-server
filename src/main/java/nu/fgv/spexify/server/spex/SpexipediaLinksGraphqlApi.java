@@ -166,20 +166,17 @@ public class SpexipediaLinksGraphqlApi {
     }
 
     /**
-     * The number on its spex's page in Spexipedia; null without a number, a spex or Spexipedia's address.
+     * The number on its spex's page in Spexipedia: Spexipedia's address for a number, which leads to it on its own
+     * spex's page, whichever album the track is on; null without a number or Spexipedia's address.
      */
     @SchemaMapping(typeName = "Track", field = "spexipediaUrl")
-    @Transactional(readOnly = true)
     public @Nullable String spexipediaUrl(final TrackDto track) {
         final String web = properties.spexipedia().webUrl();
 
         if (track.numberId() == null || !StringUtils.hasText(web)) {
             return null;
         }
-        return albumRepository.findByUuid(track.albumId())
-                .map(Album::mainSpex)
-                .map(spex -> "%s/spex/%s#number-%s".formatted(web.replaceAll("/+$", ""), spex.getId(), track.numberId()))
-                .orElse(null);
+        return "%s/numbers/%s".formatted(web.replaceAll("/+$", ""), track.numberId());
     }
 
     public record AlbumLink(UUID id, String title, @Nullable UUID spexId) {
