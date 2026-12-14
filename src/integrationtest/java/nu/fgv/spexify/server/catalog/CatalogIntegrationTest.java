@@ -96,7 +96,7 @@ class CatalogIntegrationTest extends AbstractIntegrationTest {
         final String second = createTrack(albumId);
 
         graphQl(EDITOR)
-                .document("mutation($id: ID!) { trackUpdate(id: $id, input: {discNumber: 1, trackNumber: 1, title: \"Ouvertyr\", performers: \"Kören, Kungen\", melody: \"Dancing Queen (ABBA)\", lyricsSynced: false}) { id } }")
+                .document("mutation($id: ID!) { trackUpdate(id: $id, input: {discNumber: 1, trackNumber: 1, title: \"Ouvertyr\", performers: [{name: \"Kören\"}, {name: \"Kungen\"}], melody: \"Dancing Queen (ABBA)\", lyricsSynced: false}) { id } }")
                 .variable("id", first)
                 .execute().errors().verify();
         publish(albumId);
@@ -123,6 +123,60 @@ class CatalogIntegrationTest extends AbstractIntegrationTest {
                 .path("artist[*].name").entityList(String.class).containsExactly("ABBA")
                 .path("creditTracks[*].id").entityList(String.class).containsExactly(first)
                 .path("radio[*].id").entityList(String.class).containsExactly(first, second);
+    }
+
+    @Test
+    void aSpexareIsCreditedByIdAndShownSearchedAndTaggedByTheNameSpexregisterHas() throws Exception {
+        final String spexareId = "0190a3c4-0000-7000-8000-00000000c0de";
+
+        spexregisterUp("{\"id\": \"" + spexareId + "\", \"nickname\": \"Basen\", \"name\": \"Bertil Basson\", \"firstName\": \"Bertil\", \"lastName\": \"Basson\"}");
+
+        final String albumId = createAlbum();
+        final String trackId = createTrack(albumId);
+
+        graphQl(EDITOR).document("{ spexareSearch(q: \"basen\") { id name } }").execute().errors().verify()
+                .path("spexareSearch[0].id").entity(String.class).isEqualTo(spexareId)
+                .path("spexareSearch[0].name").entity(String.class).isEqualTo("Bertil ”Basen” Basson");
+        graphQl(EDITOR)
+                .document("""
+                        mutation($id: ID!, $s: ID!) {
+                            trackUpdate(id: $id, input: {discNumber: 1, trackNumber: 1, title: "Ouvertyr", lyricsSynced: false,
+                                performers: [{spexareId: $s, name: "ignored"}, {name: " Gästartisten "}], lyricsAuthors: [{spexareId: $s}]}) { id }
+                        }""")
+                .variable("id", trackId).variable("s", spexareId)
+                .execute().errors().verify();
+        publish(albumId);
+
+        graphQl(LISTENER)
+                .document("""
+                        query($id: ID!, $s: ID!) {
+                            album(id: $id) { tracks { performers lyricsAuthor people { kind name spexareId } } }
+                            credits(kind: PERFORMER) { name trackCount spexareId }
+                            creditTracks(kind: LYRICS_AUTHOR, spexareId: $s) { id }
+                            creditSpexare(id: $s) { name }
+                            search(q: "basen") { tracks { id } }
+                        }""")
+                .variable("id", albumId).variable("s", spexareId)
+                .execute().errors().verify()
+                .path("album.tracks[0].performers").entity(String.class).isEqualTo("Bertil ”Basen” Basson, Gästartisten")
+                .path("album.tracks[0].lyricsAuthor").entity(String.class).isEqualTo("Bertil ”Basen” Basson")
+                .path("album.tracks[0].people[*].kind").entityList(String.class).containsExactly("PERFORMER", "PERFORMER", "LYRICS_AUTHOR")
+                .path("album.tracks[0].people[0].spexareId").entity(String.class).isEqualTo(spexareId)
+                .path("album.tracks[0].people[1].spexareId").valueIsNull()
+                .path("credits[*].spexareId").entityList(String.class).contains(spexareId)
+                .path("creditTracks[*].id").entityList(String.class).containsExactly(trackId)
+                .path("creditSpexare.name").entity(String.class).isEqualTo("Bertil ”Basen” Basson")
+                .path("search.tracks[*].id").entityList(String.class).containsExactly(trackId);
+        expectError(graphQl(LISTENER).document("{ spexareSearch(q: \"basen\") { id } }").execute(), "FORBIDDEN");
+
+        // The file in Navidrome's folder carries Spexregister's name, never stored in Spexify
+        try (var files = Files.walk(MEDIA.resolve("music"))) {
+            final Path file = files.filter(path -> path.toString().endsWith(".flac")).findFirst().orElseThrow();
+
+            assertThat(ffmpeg.probe(List.of("-v", "error", "-show_entries", "format_tags", "-of", "json", file.toString())))
+                    .contains("Bertil ”Basen” Basson, Gästartisten");
+        }
+        assertThat(jdbcClient.sql("SELECT COUNT(*) FROM track_person WHERE name LIKE '%Basen%'").query(Long.class).single()).isZero();
     }
 
     @Test

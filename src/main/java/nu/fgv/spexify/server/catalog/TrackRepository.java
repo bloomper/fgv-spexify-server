@@ -81,9 +81,12 @@ public interface TrackRepository extends JpaRepository<Track, Long> {
     @Query("""
             SELECT t FROM Track t JOIN t.album a
             WHERE t.trashedAt IS NULL AND a.trashedAt IS NULL AND (:editor = TRUE OR (a.published = TRUE AND t.published = TRUE AND t.fileExtension IS NOT NULL))
-              AND (LOWER(t.title) LIKE :q OR LOWER(t.performers) LIKE :q OR LOWER(t.melody) LIKE :q OR LOWER(t.lyrics) LIKE :q)
+              AND (LOWER(t.title) LIKE :q OR LOWER(t.melody) LIKE :q OR LOWER(t.lyrics) LIKE :q
+                   OR EXISTS (SELECT 1 FROM Track x JOIN x.people p WHERE x = t AND p.kind = nu.fgv.spexify.server.catalog.CreditKind.PERFORMER
+                              AND (LOWER(p.name) LIKE :q OR p.spexareId IN :spexare)))
             ORDER BY a.year DESC, a.title ASC, t.discNumber ASC, t.trackNumber ASC""")
-    List<Track> search(@Param("q") String pattern, @Param("editor") boolean editor, org.springframework.data.domain.Pageable pageable);
+    List<Track> search(@Param("q") String pattern, @Param("spexare") Collection<UUID> spexare, @Param("editor") boolean editor,
+                       org.springframework.data.domain.Pageable pageable);
 
     @Query("""
             SELECT t FROM Track t JOIN t.album a
@@ -91,6 +94,12 @@ public interface TrackRepository extends JpaRepository<Track, Long> {
               AND EXISTS (SELECT 1 FROM Album x JOIN x.spex s WHERE x = a AND (s.id IN :spexIds OR s.parentId IN :spexIds))
             ORDER BY a.year ASC, a.title ASC, t.discNumber ASC, t.trackNumber ASC""")
     List<Track> findListedBySpex(@Param("spexIds") Collection<UUID> spexIds);
+
+    /**
+     * Every spexare a track credits, trashed tracks included, for asking Spexregister their names at once.
+     */
+    @Query("SELECT DISTINCT p.spexareId FROM Track t JOIN t.people p WHERE p.spexareId IS NOT NULL")
+    List<UUID> findCreditedSpexareIds();
 
     @Query("""
             SELECT t FROM Track t JOIN FETCH t.album a

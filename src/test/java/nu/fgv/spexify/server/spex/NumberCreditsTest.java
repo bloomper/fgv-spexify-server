@@ -91,8 +91,8 @@ class NumberCreditsTest {
         assertThat(info.melody()).isEqualTo("Dancing Queen (ABBA)");
         assertThat(info.credits()).extracting(NumberCredits.Credit::name)
                 .containsExactly("Bosse", "Anna ”Ankan” Andersson", "Gästarrangören", "Koreografen");
-        assertThat(credits.lyricsAuthors(info)).containsExactly("Bosse", "Anna ”Ankan” Andersson");
-        assertThat(credits.arrangers(info)).containsExactly("Gästarrangören");
+        assertThat(credits.lyricsAuthors(info)).extracting(NumberCredits.Credit::name).containsExactly("Bosse", "Anna ”Ankan” Andersson");
+        assertThat(credits.arrangers(info)).extracting(NumberCredits.Credit::name).containsExactly("Gästarrangören");
         assertThat(info.credits().getFirst().spexareId()).isEqualTo(uuid(902));
     }
 

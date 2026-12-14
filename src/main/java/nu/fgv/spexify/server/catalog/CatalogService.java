@@ -127,6 +127,77 @@ public class CatalogService {
         this.numberCredits = numberCredits;
     }
 
+    /**
+     * Spexregister's spexare, whom tracks credit by id; set by Spring, absent in some unit tests (credited spexare are
+     * then unnamed).
+     */
+    private nu.fgv.spexify.server.spexare.@Nullable SpexareDirectory spexareDirectory;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void setSpexareDirectory(final nu.fgv.spexify.server.spexare.SpexareDirectory spexareDirectory) {
+        this.spexareDirectory = spexareDirectory;
+    }
+
+    /**
+     * EDITOR. Published spexare in Spexregister matching a name, for crediting them on tracks.
+     */
+    public List<nu.fgv.spexify.server.spexare.SpexareDirectory.SpexareDto> spexareSearch(final String q) {
+        callerService.current().requireEditor();
+        return spexareDirectory == null ? List.of() : spexareDirectory.search(q.length() > 100 ? q.substring(0, 100) : q);
+    }
+
+    /**
+     * USER. A published spexare by the name Spexregister has for them; null when it does not name them.
+     */
+    public nu.fgv.spexify.server.spexare.SpexareDirectory.@Nullable SpexareDto creditSpexare(final UUID id) {
+        callerService.current().requireUser();
+
+        final String name = spexareDirectory == null ? null : spexareDirectory.names(List.of(id)).get(id);
+
+        return name == null ? null : new nu.fgv.spexify.server.spexare.SpexareDirectory.SpexareDto(id, name);
+    }
+
+    /**
+     * Who a track credits as performers, lyrics authors and arrangers ({@link TrackPeople}).
+     */
+    List<CatalogDtos.PersonDto> people(final Track track) {
+        return TrackPeople.of(track, numberCredits, spexareDirectory);
+    }
+
+    static final int MAX_PEOPLE = 100;
+
+    /**
+     * The people to credit with a kind: a spexare by id, otherwise a name, as written; rows with neither are left out.
+     */
+    static List<TrackPerson> toPeople(final CreditKind kind, final List<CatalogDtos.PersonInput> inputs) {
+        final List<TrackPerson> people = inputs.stream()
+                .filter(input -> input.spexareId() != null || StringUtils.hasText(input.name()))
+                .map(input -> input.spexareId() != null
+                        ? TrackPerson.spexare(kind, input.spexareId())
+                        : TrackPerson.named(kind, limit(input.name().strip().replaceAll("\\s+", " "))))
+                .toList();
+
+        if (people.size() > MAX_PEOPLE) {
+            throw new BadRequestException("error.track.invalid");
+        }
+        return people;
+    }
+
+    /**
+     * Names written together, as a file's tags or an import have them ("Kören, Solisten & Orkestern"), as people
+     * outside FGV.
+     */
+    static List<TrackPerson> namedPeople(final CreditKind kind, final @Nullable String names) {
+        return BrowseService.split(names).stream().map(name -> TrackPerson.named(kind, limit(name))).toList();
+    }
+
+    /**
+     * Names written together ({@link #namedPeople}) as people to credit.
+     */
+    public static List<CatalogDtos.PersonInput> named(final @Nullable String names) {
+        return BrowseService.split(names).stream().map(CatalogDtos.PersonInput::named).toList();
+    }
+
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     void setMediumService(final AlbumMediumService mediumService) {
         this.mediumService = mediumService;
@@ -346,9 +417,17 @@ public class CatalogService {
 
         final String pattern = "%" + q.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
 
+        // Spexare are found by the names Spexregister has for them, which are not stored here
+        final List<UUID> spexare = new ArrayList<>(spexareDirectory == null ? List.of()
+                : spexareDirectory.search(q).stream().map(nu.fgv.spexify.server.spexare.SpexareDirectory.SpexareDto::id).toList());
+
+        if (spexare.isEmpty()) {
+            // An empty list cannot be bound to IN; no spexare has the nil id
+            spexare.add(new UUID(0, 0));
+        }
         return new SearchResultDto(
-                albumRepository.search(pattern, caller.isEditor()).stream().limit(MAX_SEARCH).map(album -> toDto(album, caller)).toList(),
-                trackRepository.search(pattern, caller.isEditor(), PageRequest.of(0, MAX_SEARCH)).stream().map(this::toDto).toList());
+                albumRepository.search(pattern, spexare, caller.isEditor()).stream().limit(MAX_SEARCH).map(album -> toDto(album, caller)).toList(),
+                trackRepository.search(pattern, spexare, caller.isEditor(), PageRequest.of(0, MAX_SEARCH)).stream().map(this::toDto).toList());
     }
 
     /**
@@ -825,9 +904,9 @@ public class CatalogService {
         track.setTitle(limit(Objects.requireNonNullElse(audio.probe().tag("title"), titleFromFileName(fileName))));
         track.setTrackNumber(parseNumber(audio.probe().tag("track", "tracknumber"), nextNumber));
         track.setDiscNumber(parseNumber(audio.probe().tag("disc", "discnumber"), 1));
-        track.setPerformers(audio.probe().tag("artist"));
+        track.setPeopleOf(CreditKind.PERFORMER, namedPeople(CreditKind.PERFORMER, audio.probe().tag("artist")));
         track.setLyrics(audio.probe().tag("lyrics", "unsyncedlyrics"));
-        track.setLyricsAuthor(audio.probe().tag("lyricist"));
+        track.setPeopleOf(CreditKind.LYRICS_AUTHOR, namedPeople(CreditKind.LYRICS_AUTHOR, audio.probe().tag("lyricist")));
         // A track added to a published album waits for its own publishing
         track.setPublished(!album.isPublished());
         setAudio(track, audio);
@@ -893,13 +972,19 @@ public class CatalogService {
         track.setTitle(limit(input.title().strip()));
         track.setDiscNumber(input.discNumber());
         track.setTrackNumber(input.trackNumber());
-        track.setPerformers(blankToNull(input.performers()));
+        if (input.performers() != null) {
+            track.setPeopleOf(CreditKind.PERFORMER, toPeople(CreditKind.PERFORMER, input.performers()));
+        }
         track.setSide(blankToNull(input.side()));
         // A number's melody and credits are Spexipedia's
         if (track.getNumberId() == null) {
             track.setMelody(blankToNull(input.melody()));
-            track.setLyricsAuthor(blankToNull(input.lyricsAuthor()));
-            track.setArranger(blankToNull(input.arranger()));
+            if (input.lyricsAuthors() != null) {
+                track.setPeopleOf(CreditKind.LYRICS_AUTHOR, toPeople(CreditKind.LYRICS_AUTHOR, input.lyricsAuthors()));
+            }
+            if (input.arrangers() != null) {
+                track.setPeopleOf(CreditKind.ARRANGER, toPeople(CreditKind.ARRANGER, input.arrangers()));
+            }
         }
         setLyrics(track, input.lyrics(), input.lyricsSynced());
         place(track.getAlbum());
@@ -926,10 +1011,10 @@ public class CatalogService {
         track.setDiscNumber(input.discNumber());
         track.setTrackNumber(input.trackNumber());
         track.setSide(blankToNull(input.side()));
-        track.setPerformers(blankToNull(input.performers()));
         track.setMelody(blankToNull(input.melody()));
-        track.setLyricsAuthor(blankToNull(input.lyricsAuthor()));
-        track.setArranger(blankToNull(input.arranger()));
+        track.setPeopleOf(CreditKind.PERFORMER, toPeople(CreditKind.PERFORMER, Objects.requireNonNullElse(input.performers(), List.of())));
+        track.setPeopleOf(CreditKind.LYRICS_AUTHOR, toPeople(CreditKind.LYRICS_AUTHOR, Objects.requireNonNullElse(input.lyricsAuthors(), List.of())));
+        track.setPeopleOf(CreditKind.ARRANGER, toPeople(CreditKind.ARRANGER, Objects.requireNonNullElse(input.arrangers(), List.of())));
         track.setLyrics(StringUtils.hasText(input.lyrics()) ? input.lyrics() : null);
         track.setLyricsSynced(StringUtils.hasText(input.lyrics()) && input.lyricsSynced());
         track.setPublished(!album.isPublished());
@@ -1005,8 +1090,8 @@ public class CatalogService {
             track.setNumberKindId(number.kindId());
             // The number's melody and credits replace the track's own
             track.setMelody(null);
-            track.setLyricsAuthor(null);
-            track.setArranger(null);
+            track.setPeopleOf(CreditKind.LYRICS_AUTHOR, List.of());
+            track.setPeopleOf(CreditKind.ARRANGER, List.of());
         }
         auditService.record("UPDATE", "TRACK", track.getUuid(),
                 numberId == null ? StoredText.of("audit.track.unlinkNumber", track.getTitle())
@@ -1340,12 +1425,12 @@ public class CatalogService {
         final Loudness album = loudness == null || !track.isListed() ? null : track.albumLoudness();
         final nu.fgv.spexify.server.spex.NumberCredits.Info number = numberInfo(track);
         final boolean fromNumber = track.getNumberId() != null;
+        final List<CatalogDtos.PersonDto> people = people(track);
 
         return new TrackDto(track.getUuid(), track.getAlbum().getUuid(), track.getAlbum().getTitle(),
-                track.getDiscNumber(), track.getTrackNumber(), track.getTitle(), track.getPerformers(),
+                track.getDiscNumber(), track.getTrackNumber(), track.getTitle(), TrackPeople.joined(people, CreditKind.PERFORMER),
                 fromNumber ? (number == null ? null : number.melody()) : track.getMelody(),
-                fromNumber ? joined(numberCredits == null ? List.of() : numberCredits.lyricsAuthors(number)) : track.getLyricsAuthor(),
-                fromNumber ? joined(numberCredits == null ? List.of() : numberCredits.arrangers(number)) : track.getArranger(),
+                TrackPeople.joined(people, CreditKind.LYRICS_AUTHOR), TrackPeople.joined(people, CreditKind.ARRANGER),
                 track.getLyrics(), track.isLyricsSynced(),
                 track.getFileFormat(), track.getFileSize(), track.getDurationMs(), track.getBitrate(), track.isPublished(),
                 track.isListed(), track.getTrashedAt(), track.getNavidromeId(), track.hasAudio() && !storage.exists(track),
@@ -1355,7 +1440,7 @@ public class CatalogService {
                 fromNumber, number == null ? List.of() : number.credits().stream()
                 .map(credit -> new CatalogDtos.TrackCreditDto(credit.kindId(), credit.kindNameSv(), credit.kindNameEn(),
                         credit.spexareId(), credit.name()))
-                .toList());
+                .toList(), people);
     }
 
     /**
@@ -1366,8 +1451,5 @@ public class CatalogService {
         return track.getNumberId() == null || numberCredits == null ? null : numberCredits.of(track.getNumberId());
     }
 
-    private static @Nullable String joined(final List<String> names) {
-        return names.isEmpty() ? null : String.join(", ", names);
-    }
 
 }

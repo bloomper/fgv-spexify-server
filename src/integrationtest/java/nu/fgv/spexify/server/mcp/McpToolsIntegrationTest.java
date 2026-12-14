@@ -124,7 +124,7 @@ class McpToolsIntegrationTest extends AbstractIntegrationTest {
         final String trackId = createTrack(albumId);
 
         graphQl(EDITOR)
-                .document("mutation($id: ID!) { trackUpdate(id: $id, input: {discNumber: 1, trackNumber: 1, title: \"Ouvertyr\", performers: \"Kören, Kungen\", melody: \"Dancing Queen (ABBA)\", lyrics: \"Hej hopp\", lyricsSynced: false}) { id } }")
+                .document("mutation($id: ID!) { trackUpdate(id: $id, input: {discNumber: 1, trackNumber: 1, title: \"Ouvertyr\", performers: [{name: \"Kören\"}, {name: \"Kungen\"}], melody: \"Dancing Queen (ABBA)\", lyrics: \"Hej hopp\", lyricsSynced: false}) { id } }")
                 .variable("id", trackId)
                 .execute().errors().verify();
 

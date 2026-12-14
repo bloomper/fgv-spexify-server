@@ -20,6 +20,10 @@ import lombok.extern.slf4j.Slf4j;
 import nu.fgv.spexify.server.catalog.Album;
 import nu.fgv.spexify.server.catalog.Location;
 import nu.fgv.spexify.server.catalog.Track;
+import nu.fgv.spexify.server.catalog.TrackPerson;
+import nu.fgv.spexify.server.spexare.SpexareDirectory;
+import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 
@@ -27,11 +31,18 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Puts an album's files where they belong: published tracks, tagged and with their lyrics and cover beside them, in
  * Navidrome's music folder; unpublished and trashed ones outside it. Idempotent: a file is moved only when its place
- * changed and tagged only when its tags would change.
+ * changed and tagged only when its tags would change. Spexare credited on a track are tagged by the names Spexregister
+ * has for them; while it has not answered for them, such tracks keep the tags they have until the album is placed
+ * again.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -43,9 +54,19 @@ public class LibraryPlacer {
     private final MediaStorage storage;
     private final TagWriter tagWriter;
 
+    /**
+     * The names of the spexare tracks credit, for their tags; set by Spring, absent in some unit tests.
+     */
+    private @Nullable SpexareDirectory spexareDirectory;
+
     public LibraryPlacer(final MediaStorage storage, final TagWriter tagWriter) {
         this.storage = storage;
         this.tagWriter = tagWriter;
+    }
+
+    @Autowired(required = false)
+    void setSpexareDirectory(final SpexareDirectory spexareDirectory) {
+        this.spexareDirectory = spexareDirectory;
     }
 
     /**
@@ -56,6 +77,14 @@ public class LibraryPlacer {
     public boolean place(final Album album) {
         boolean musicChanged = false;
         final String coverChecksum = coverChecksum(album);
+        final Set<UUID> spexare = album.getTracks().stream()
+                .flatMap(track -> track.getPeople().stream())
+                .map(TrackPerson::getSpexareId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        final Map<UUID, String> spexareNames = spexare.isEmpty() || spexareDirectory == null ? Map.of() : spexareDirectory.names(spexare);
+        // Without Spexregister's answer a spexare's name is unknown rather than gone: such tracks keep their tags
+        final boolean namesKnown = spexare.isEmpty() || spexareDirectory != null && spexareDirectory.answered(spexare);
 
         for (final Track track : album.getTracks()) {
             // A track of the discography without audio has no file to place
@@ -80,11 +109,13 @@ public class LibraryPlacer {
                     }
                     musicChanged |= current == Location.MUSIC || desired == Location.MUSIC;
                 }
-                if (desired == Location.MUSIC) {
-                    final String hash = TagWriter.hash(track, coverChecksum);
+                final boolean creditsSpexare = track.getPeople().stream().anyMatch(person -> person.getSpexareId() != null);
+
+                if (desired == Location.MUSIC && (namesKnown || !creditsSpexare)) {
+                    final String hash = TagWriter.hash(track, coverChecksum, spexareNames);
 
                     if (!hash.equals(track.getTagsHash())) {
-                        tagWriter.write(track, storage.trackFile(track));
+                        tagWriter.write(track, storage.trackFile(track), spexareNames);
                         writeLyrics(track);
                         track.setTagsHash(hash);
                         musicChanged = true;

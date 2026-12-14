@@ -159,6 +159,9 @@ spexify:
     media-url: ${API_SPEXIPEDIA_MEDIA_URL:}
   spexflix:
     graphql-url: ${API_SPEXFLIX_GRAPHQL_URL:}
+  spexregister:
+    # Asked (role MEDIA) for published spexare to credit on tracks, and their names; empty leaves them unnamed
+    graphql-url: ${API_SPEXREGISTER_GRAPHQL_URL:https://api.register.fgv.local.nu:8443/api/graphql}
   archive:
     # Spexarkivet, for the sheet music of tracks' numbers; empty leaves sheet music out
     graphql-url: ${API_ARCHIVE_GRAPHQL_URL:}

@@ -22,6 +22,7 @@ import nu.fgv.spexify.server.util.StoredText;
 import nu.fgv.spexify.server.catalog.CatalogDtos.AlbumDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.AlbumFilter;
 import nu.fgv.spexify.server.catalog.CatalogDtos.AlbumInput;
+import nu.fgv.spexify.server.catalog.CatalogDtos.PersonInput;
 import nu.fgv.spexify.server.catalog.CatalogDtos.TrackDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.TrackInput;
 import nu.fgv.spexify.server.media.AudioFormat;
@@ -311,10 +312,10 @@ class CatalogServiceTest {
         as(TestCallers.listener());
 
         assertThat(service.search(" c ").albums()).isEmpty();
-        verify(albumRepository, never()).search(any(), eq(false));
+        verify(albumRepository, never()).search(any(), any(), eq(false));
 
         service.search("50%_\\");
-        verify(albumRepository).search("%50\\%\\_\\\\%", false);
+        verify(albumRepository).search(eq("%50\\%\\_\\\\%"), any(), eq(false));
     }
 
     @Test
@@ -677,7 +678,7 @@ class CatalogServiceTest {
         assertThatThrownBy(() -> service.trackUpdate(uuid(11), new TrackInput(1, 1, " ", null, null, null, null, null, false)))
                 .isInstanceOf(BadRequestException.class);
 
-        final TrackDto updated = service.trackUpdate(uuid(11), new TrackInput(1, 2, " Uvertyr ", " ", "Dancing Queen", null, null, "  ", true));
+        final TrackDto updated = service.trackUpdate(uuid(11), new TrackInput(1, 2, " Uvertyr ", List.of(PersonInput.named(" ")), "Dancing Queen", null, null, "  ", true));
 
         assertThat(updated.title()).isEqualTo("Uvertyr");
         assertThat(updated.performers()).isNull();
@@ -729,11 +730,12 @@ class CatalogServiceTest {
         track.setNumberId(uuid(500));
         track.setMelody("Gammal melodi");
 
-        final TrackDto updated = service.trackUpdate(uuid(11), new TrackInput(1, 1, "Ouvertyr", "Kören", "Ny melodi", "Någon", "Annan", null, false));
+        final TrackDto updated = service.trackUpdate(uuid(11), new TrackInput(1, 1, "Ouvertyr", List.of(PersonInput.named("Kören")), "Ny melodi",
+                List.of(PersonInput.named("Någon")), List.of(PersonInput.named("Annan")), null, false));
 
         // The number's melody and credits are Spexipedia's; without Spexipedia's answer the track shows none
         assertThat(track.getMelody()).isEqualTo("Gammal melodi");
-        assertThat(track.getLyricsAuthor()).isNull();
+        assertThat(track.peopleOf(CreditKind.LYRICS_AUTHOR)).isEmpty();
         assertThat(updated.creditsFromNumber()).isTrue();
         assertThat(updated.melody()).isNull();
         assertThat(updated.performers()).isEqualTo("Kören");

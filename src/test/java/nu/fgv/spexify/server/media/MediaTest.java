@@ -17,7 +17,9 @@
 package nu.fgv.spexify.server.media;
 
 import nu.fgv.spexify.server.catalog.Album;
+import nu.fgv.spexify.server.catalog.CreditKind;
 import nu.fgv.spexify.server.catalog.Track;
+import nu.fgv.spexify.server.catalog.TrackPerson;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,6 +29,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -48,7 +51,8 @@ class MediaTest {
         track.setAlbum(album);
         track.setTitle("Kärleksduetten");
         track.setTrackNumber(3);
-        track.setPerformers("Kungen, Drottningen");
+        track.setPeopleOf(CreditKind.PERFORMER, List.of(TrackPerson.named(CreditKind.PERFORMER, "Kungen"),
+                TrackPerson.named(CreditKind.PERFORMER, "Drottningen")));
         track.setMelody("Dancing Queen (ABBA)");
         return track;
     }
@@ -65,7 +69,7 @@ class MediaTest {
     void tagsCarryTheCatalogue() {
         final Track track = track();
 
-        assertThat(TagWriter.tags(track))
+        assertThat(TagWriter.tags(track, Map.of()))
                 .containsEntry("album", "Nobel")
                 .containsEntry("album_artist", "Chalmersspexet")
                 .containsEntry("artist", "Kungen, Drottningen")
@@ -78,11 +82,11 @@ class MediaTest {
     @Test
     void theHashChangesWithTheTagsOnly() {
         final Track track = track();
-        final String before = TagWriter.hash(track, "none");
+        final String before = TagWriter.hash(track, "none", Map.of());
 
-        assertThat(TagWriter.hash(track, "none")).isEqualTo(before);
+        assertThat(TagWriter.hash(track, "none", Map.of())).isEqualTo(before);
         track.setTitle("Annan titel");
-        assertThat(TagWriter.hash(track, "none")).isNotEqualTo(before);
+        assertThat(TagWriter.hash(track, "none", Map.of())).isNotEqualTo(before);
     }
 
     @Test
@@ -102,7 +106,7 @@ class MediaTest {
         ffmpeg.ffmpeg(List.of("-f", "lavfi", "-i", "sine=frequency=440:duration=1", "-c:a", "flac", file.toString()));
         track.setFileExtension("flac");
         track.setFileFormat("FLAC");
-        new TagWriter(ffmpeg).write(track, file);
+        new TagWriter(ffmpeg).write(track, file, Map.of());
 
         final AudioProbe.Result result = probe.probe(file).orElseThrow();
 
@@ -143,7 +147,7 @@ class MediaTest {
         track.setLoudness(loudness);
         track.getAlbum().setPublished(true);
         track.getAlbum().getTracks().add(track);
-        new TagWriter(ffmpeg).write(track, file);
+        new TagWriter(ffmpeg).write(track, file, Map.of());
 
         final AudioProbe.Result result = probe.probe(file).orElseThrow();
 

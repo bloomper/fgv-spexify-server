@@ -17,6 +17,7 @@
 package nu.fgv.spexify.server.media;
 
 import nu.fgv.spexify.server.catalog.Album;
+import nu.fgv.spexify.server.catalog.CreditKind;
 import nu.fgv.spexify.server.catalog.Track;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -35,6 +36,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * Writes a track's metadata into its file's tags with ffmpeg, replacing whatever tags it had. Spexify's database is the
@@ -59,9 +61,13 @@ public class TagWriter {
     }
 
     /**
-     * The tags Spexify writes for a track, by ffmpeg's generic keys where there is one.
+     * The tags Spexify writes for a track, by ffmpeg's generic keys where there is one. The people are the track's own,
+     * a spexare by the name given for them in {@code spexareNames} (one without is left out).
      */
-    public static Map<String, String> tags(final Track track) {
+    public static Map<String, String> tags(final Track track, final Map<UUID, String> spexareNames) {
+        final String performers = names(track, CreditKind.PERFORMER, spexareNames);
+        final String lyricsAuthors = names(track, CreditKind.LYRICS_AUTHOR, spexareNames);
+        final String arrangers = names(track, CreditKind.ARRANGER, spexareNames);
         final Album album = track.getAlbum();
         final Map<String, String> tags = new LinkedHashMap<>();
         final List<String> comment = new ArrayList<>();
@@ -69,21 +75,21 @@ public class TagWriter {
         tags.put("title", track.getTitle());
         tags.put("album", album.getTitle());
         tags.put("album_artist", albumArtist(album));
-        tags.put("artist", StringUtils.hasText(track.getPerformers()) ? track.getPerformers() : albumArtist(album));
+        tags.put("artist", StringUtils.hasText(performers) ? performers : albumArtist(album));
         tags.put("track", Integer.toString(track.getTrackNumber()));
         tags.put("disc", Integer.toString(track.getDiscNumber()));
         if (album.getYear() != null) {
             tags.put("date", Integer.toString(album.getYear()));
         }
         tags.put("genre", GENRE);
-        if (StringUtils.hasText(track.getLyricsAuthor())) {
-            tags.put("lyricist", track.getLyricsAuthor());
+        if (StringUtils.hasText(lyricsAuthors)) {
+            tags.put("lyricist", lyricsAuthors);
         }
         if (StringUtils.hasText(track.getMelody())) {
             comment.add("Melodi: " + track.getMelody());
         }
-        if (StringUtils.hasText(track.getArranger())) {
-            comment.add("Arr: " + track.getArranger());
+        if (StringUtils.hasText(arrangers)) {
+            comment.add("Arr: " + arrangers);
         }
         if (!comment.isEmpty()) {
             tags.put("comment", String.join("\n", comment));
@@ -130,10 +136,10 @@ public class TagWriter {
     /**
      * A hash of everything written, so that a file is rewritten only when its tags would change.
      */
-    public static String hash(final Track track, final @Nullable String coverChecksum) {
+    public static String hash(final Track track, final @Nullable String coverChecksum, final Map<UUID, String> spexareNames) {
         final StringBuilder content = new StringBuilder();
 
-        tags(track).forEach((key, value) -> content.append(key).append('=').append(value).append('\n'));
+        tags(track, spexareNames).forEach((key, value) -> content.append(key).append('=').append(value).append('\n'));
         content.append("uuid=").append(track.getUuid()).append('/').append(track.getAlbum().getUuid()).append('\n');
         content.append("lyrics=").append(track.isLyricsSynced()).append(':').append(track.getLyrics()).append('\n');
         content.append("cover=").append(coverChecksum);
@@ -145,16 +151,16 @@ public class TagWriter {
     }
 
     /**
-     * Rewrites the file's tags in place, through a temporary file beside it.
+     * Rewrites the file's tags in place, through a temporary file beside it; spexare by the names given.
      */
-    public void write(final Track track, final Path file) throws IOException {
+    public void write(final Track track, final Path file, final Map<UUID, String> spexareNames) throws IOException {
         final AudioFormat format = AudioFormat.ofExtension(track.getFileExtension(), track.getFileFormat());
         final Path temporary = file.resolveSibling("." + track.getUuid() + ".tagging." + format.extension());
         final List<String> arguments = new ArrayList<>(Ffmpeg.AUDIO_INPUT);
 
         arguments.addAll(List.of("-i", file.toString(), "-map", "0:a", "-c", "copy", "-map_metadata", "-1"));
 
-        tags(track).forEach((key, value) -> {
+        tags(track, spexareNames).forEach((key, value) -> {
             arguments.add("-metadata");
             arguments.add(key + "=" + value);
         });
@@ -177,5 +183,13 @@ public class TagWriter {
         } finally {
             Files.deleteIfExists(temporary);
         }
+    }
+
+    private static String names(final Track track, final CreditKind kind, final Map<UUID, String> spexareNames) {
+        return track.peopleOf(kind).stream()
+                .map(person -> person.getSpexareId() == null ? person.getName() : spexareNames.get(person.getSpexareId()))
+                .filter(StringUtils::hasText)
+                .distinct()
+                .collect(java.util.stream.Collectors.joining(", "));
     }
 }

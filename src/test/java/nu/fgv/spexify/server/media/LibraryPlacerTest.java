@@ -31,6 +31,7 @@ import org.springframework.util.unit.DataSize;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -92,7 +93,7 @@ class LibraryPlacerTest {
         assertThat(storage.trackFile(track)).hasBinaryContent(new byte[]{1, 2, 3});
         assertThat(storage.lyricsFile(track, Location.MUSIC, true)).hasContent("[00:01.00]Här står vi");
         assertThat(track.getTagsHash()).isNotNull();
-        verify(tagWriter).write(track, storage.trackFile(track));
+        verify(tagWriter).write(track, storage.trackFile(track), Map.of());
     }
 
     @Test
@@ -101,11 +102,11 @@ class LibraryPlacerTest {
         placer.place(album);
 
         assertThat(placer.place(album)).isFalse();
-        verify(tagWriter, times(1)).write(any(), any());
+        verify(tagWriter, times(1)).write(any(), any(), any());
 
         track.setTitle("Uvertyr");
         assertThat(placer.place(album)).isTrue();
-        verify(tagWriter, times(2)).write(any(), any());
+        verify(tagWriter, times(2)).write(any(), any(), any());
     }
 
     @Test
@@ -130,6 +131,6 @@ class LibraryPlacerTest {
 
         assertThat(placer.place(album)).isFalse();
         assertThat(track.getLocation()).isEqualTo(Location.UNPUBLISHED);
-        verify(tagWriter, never()).write(any(), any());
+        verify(tagWriter, never()).write(any(), any(), any());
     }
 }

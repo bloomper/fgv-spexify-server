@@ -72,8 +72,19 @@ public class CatalogGraphqlApi {
     }
 
     @QueryMapping
-    public List<TrackDto> creditTracks(@Argument final CreditKind kind, @Argument final String name) {
-        return browseService.creditTracks(kind, name);
+    public List<TrackDto> creditTracks(@Argument final CreditKind kind, @Argument final @Nullable String name,
+                                       @Argument final @Nullable UUID spexareId) {
+        return browseService.creditTracks(kind, name, spexareId);
+    }
+
+    @QueryMapping
+    public nu.fgv.spexify.server.spexare.SpexareDirectory.@Nullable SpexareDto creditSpexare(@Argument final UUID id) {
+        return service.creditSpexare(id);
+    }
+
+    @QueryMapping
+    public List<nu.fgv.spexify.server.spexare.SpexareDirectory.SpexareDto> spexareSearch(@Argument final String q) {
+        return service.spexareSearch(q);
     }
 
     @QueryMapping

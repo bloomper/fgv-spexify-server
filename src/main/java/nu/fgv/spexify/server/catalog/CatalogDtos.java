@@ -81,9 +81,11 @@ public final class CatalogDtos {
     }
 
     /**
-     * A track. For a track that is a recording of a Spexipedia number, the melody, lyrics author and arranger are the
-     * number's ({@code creditsFromNumber}), and {@code credits} lists all of the number's credits; they are edited in
-     * Spexipedia. A track without audio ({@code hasAudio} false) is an entry of the discography only.
+     * A track. {@code people} are who it credits as performers, lyrics authors and arrangers ({@link TrackPeople}), and
+     * {@code performers}, {@code lyricsAuthor} and {@code arranger} their names joined, as a record prints them. For a
+     * track that is a recording of a Spexipedia number, the melody, lyrics authors and arrangers are the number's
+     * ({@code creditsFromNumber}), and {@code credits} lists all of the number's credits; they are edited in Spexipedia.
+     * A track without audio ({@code hasAudio} false) is an entry of the discography only.
      */
     public record TrackDto(UUID id, UUID albumId, String albumTitle, int discNumber, int trackNumber,
                            String title, @Nullable String performers, @Nullable String melody,
@@ -93,7 +95,24 @@ public final class CatalogDtos {
                            @Nullable String navidromeId, boolean fileMissing, @Nullable ReplayGainDto replayGain,
                            @Nullable UUID numberId, @Nullable String numberTitle, @Nullable UUID numberKindId,
                            @Nullable String side, boolean hasAudio, boolean creditsFromNumber,
-                           List<TrackCreditDto> credits) {
+                           List<TrackCreditDto> credits, List<PersonDto> people) {
+    }
+
+    /**
+     * Someone a track credits: a spexare in Spexregister, or someone outside FGV. The name is null only for a spexare
+     * with no name to show (unpublished, or Spexregister unavailable), whom the web shows to editors only.
+     */
+    public record PersonDto(CreditKind kind, @Nullable String name, @Nullable UUID spexareId) {
+    }
+
+    /**
+     * Someone to credit: a spexare when {@code spexareId} is given, otherwise someone outside FGV by name.
+     */
+    public record PersonInput(@Nullable UUID spexareId, @Nullable String name) {
+
+        public static PersonInput named(final String name) {
+            return new PersonInput(null, name);
+        }
     }
 
     /**
@@ -114,7 +133,14 @@ public final class CatalogDtos {
                               @Nullable UUID spexId) {
     }
 
-    public record CreditDto(String name, int trackCount) {
+    /**
+     * Someone credited in the listed tracks with how many tracks: a spexare by id, anyone else by name.
+     */
+    public record CreditDto(String name, int trackCount, @Nullable UUID spexareId) {
+
+        public CreditDto(final String name, final int trackCount) {
+            this(name, trackCount, null);
+        }
     }
 
     public record CategoryDto(UUID id, String name, int albumCount) {
@@ -160,17 +186,18 @@ public final class CatalogDtos {
     }
 
     /**
-     * A track's fields. The melody, lyrics author and arranger are taken only for a track that is no recording of a
-     * Spexipedia number; a number's are edited in Spexipedia.
+     * A track's fields. The melody, lyrics authors and arrangers are taken only for a track that is no recording of a
+     * Spexipedia number; a number's are edited in Spexipedia. People not given are left as they are.
      */
-    public record TrackInput(int discNumber, int trackNumber, String title, @Nullable String performers,
-                             @Nullable String melody, @Nullable String lyricsAuthor, @Nullable String arranger,
-                             @Nullable String lyrics, boolean lyricsSynced, @Nullable String side) {
+    public record TrackInput(int discNumber, int trackNumber, String title, @Nullable List<PersonInput> performers,
+                             @Nullable String melody, @Nullable List<PersonInput> lyricsAuthors,
+                             @Nullable List<PersonInput> arrangers, @Nullable String lyrics, boolean lyricsSynced,
+                             @Nullable String side) {
 
-        public TrackInput(final int discNumber, final int trackNumber, final String title, final @Nullable String performers,
-                          final @Nullable String melody, final @Nullable String lyricsAuthor, final @Nullable String arranger,
-                          final @Nullable String lyrics, final boolean lyricsSynced) {
-            this(discNumber, trackNumber, title, performers, melody, lyricsAuthor, arranger, lyrics, lyricsSynced, null);
+        public TrackInput(final int discNumber, final int trackNumber, final String title, final @Nullable List<PersonInput> performers,
+                          final @Nullable String melody, final @Nullable List<PersonInput> lyricsAuthors,
+                          final @Nullable List<PersonInput> arrangers, final @Nullable String lyrics, final boolean lyricsSynced) {
+            this(discNumber, trackNumber, title, performers, melody, lyricsAuthors, arrangers, lyrics, lyricsSynced, null);
         }
     }
 }

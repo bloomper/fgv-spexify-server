@@ -38,10 +38,14 @@ type Query {
     collections: [Collection!]!
     "USER. A collection with a listed album; any collection for EDITOR."
     collection(id: ID!): Collection
-    "USER. The names listed tracks are credited to, by name, with how many tracks each."
+    "USER. Everyone and everything listed tracks are credited to with the kind, spexare by id and others by name, with how many tracks each. A spexare Spexregister does not name is left out."
     credits(kind: CreditKind!): [Credit!]!
-    "USER. The listed tracks credited to a name, newest album first. The name is matched without regard to case."
-    creditTracks(kind: CreditKind!, name: String!): [Track!]!
+    "USER. The listed tracks credited with the kind to a spexare (spexareId), or to someone or something else by name regardless of case, newest album first. Exactly one of the two is given."
+    creditTracks(kind: CreditKind!, name: String, spexareId: ID): [Track!]!
+    "USER. A published spexare, by the name Spexregister has for them; null when it does not name them."
+    creditSpexare(id: ID!): CreditSpexare
+    "EDITOR. Published spexare in Spexregister whose name or nickname contains every word, for crediting them on tracks; empty when Spexregister is unavailable."
+    spexareSearch(q: String!): [CreditSpexare!]!
     "USER. Listed tracks to play like a radio station. From a track: the track first, then tracks sharing its melody, original artist, performers, authors or spex. From an album: such tracks from other albums, then the album's own, shuffled. Without either: listed tracks at random."
     radio(trackId: ID, albumId: ID, limit: Int = 50): [Track!]!
     "EDITOR. Spex in Spexipedia, retired ones left out, matching a title or year, for linking an album: each original, then its revivals, newest original first. An original is included when only a revival matches."
@@ -120,7 +124,7 @@ type Mutation {
     albumSplit(id: ID!, trackIds: [ID!]!, title: String!, kindId: ID): Album!
     "EDITOR. A track from a finished upload; tags in the file pre-fill its fields."
     trackCreate(albumId: ID!, uploadId: String!): Track!
-    "EDITOR. The melody, lyrics author and arranger are taken only for a track without a Spexipedia number."
+    "EDITOR. The melody, lyrics authors and arrangers are taken only for a track without a Spexipedia number."
     trackUpdate(id: ID!, input: TrackInput!): Track!
     "EDITOR. A track without audio, for the discography of a record that is not digitised yet; its audio is uploaded later with trackReplaceAudio."
     trackAdd(albumId: ID!, input: TrackInput!): Track!
@@ -342,15 +346,25 @@ input TrackInput {
     discNumber: Int!
     trackNumber: Int!
     title: String!
-    performers: String
+    "Replaces the performers when given."
+    performers: [PersonInput!]
     melody: String
-    lyricsAuthor: String
-    arranger: String
+    "Replaces the lyrics authors when given."
+    lyricsAuthors: [PersonInput!]
+    "Replaces the arrangers when given."
+    arrangers: [PersonInput!]
     lyrics: String
     "Whether the lyrics are LRC with timestamps."
     lyricsSynced: Boolean!
     "The side of a record, e.g. 'A'."
     side: String
+}
+
+"Someone to credit on a track: a spexare in Spexregister when spexareId is given, otherwise someone outside FGV by name."
+input PersonInput {
+    spexareId: ID
+    "Ignored when spexareId is given."
+    name: String
 }
 
 type Category {
@@ -434,13 +448,16 @@ type Track {
     "The side of a record, e.g. 'A'."
     side: String
     title: String!
+    "The names of the performers in people, joined as a record prints them."
     performers: String
     "For a track that is a recording of a number, the number's original song from Spexipedia."
     melody: String
-    "For a track that is a recording of a number, the number's lyrics credits from Spexipedia."
+    "The names of the lyrics authors in people, joined; for a recording of a number, the number's lyrics credits from Spexipedia."
     lyricsAuthor: String
-    "For a track that is a recording of a number, the number's arrangement credits from Spexipedia."
+    "The names of the arrangers in people, joined; for a recording of a number, the number's arrangement credits from Spexipedia."
     arranger: String
+    "Who the track credits as performers, lyrics authors and arrangers, in that order; a recording of a number has the number's lyrics authors and arrangers from Spexipedia."
+    people: [TrackPerson!]!
     "Whether the melody and credits are the number's, from Spexipedia, and edited there."
     creditsFromNumber: Boolean!
     "Every credit of the number the track is a recording of, by kind, from Spexipedia; empty for other tracks and when Spexipedia is unavailable."
@@ -746,6 +763,28 @@ enum CreditKind {
 type Credit {
     name: String!
     trackCount: Int!
+    "The spexare in Spexregister; null for anyone and anything else."
+    spexareId: ID
+}
+
+"Someone a track credits: a spexare in Spexregister, or someone outside FGV by name."
+type TrackPerson {
+    "PERFORMER, LYRICS_AUTHOR or ARRANGER."
+    kind: CreditKind!
+    """
+    Spexregister's name for a spexare, nicknames between ” as Spexipedia shows them; as written for someone outside FGV.
+    Null for a spexare with no name to show (unpublished, or Spexregister unavailable); the web shows such a credit to
+    editors only, so that saving keeps it.
+    """
+    name: String
+    "The spexare in Spexregister; null for someone outside FGV."
+    spexareId: ID
+}
+
+"A published spexare in Spexregister, by their name as Spexipedia shows it."
+type CreditSpexare {
+    id: ID!
+    name: String!
 }
 
 type TrackRef {

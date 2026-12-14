@@ -112,7 +112,8 @@ Collections (``collections``, ``collection``) hold albums in an order of their o
 Listeners see a collection's listed albums only, and only collections with one.
 Editors create and change collections (``collectionCreate``, ``collectionUpdate``); only admins delete them, and their albums stay.
 
-``credits(kind)`` lists the performers, melodies, original artists (the parentheses after a melody), lyricists and arrangers of listed tracks, and ``creditTracks(kind, name)`` their tracks.
+``credits(kind)`` lists the performers, melodies, original artists (the parentheses after a melody), lyricists and arrangers of listed tracks, spexare by id and others by name, and ``creditTracks(kind, name, spexareId)`` their tracks.
+A track's ``people`` are its performers, lyrics authors and arrangers: spexare in Spexregister by id, with the name Spexregister has for them, or anyone else by name; ``trackUpdate`` takes them as lists (``performers``, ``lyricsAuthors``, ``arrangers``), and editors find spexare with ``spexareSearch``.
 ``radio`` returns tracks to play like a radio station: from a track, the track first and then tracks sharing its melody, original artist, performers, authors or spex; from an album, such tracks of other albums; without either, tracks at random.
 
 [[audit]]
