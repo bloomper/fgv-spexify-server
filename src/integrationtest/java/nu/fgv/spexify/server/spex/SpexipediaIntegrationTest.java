@@ -118,7 +118,7 @@ class SpexipediaIntegrationTest extends AbstractIntegrationTest {
                 .path("trackSetNumber.numberId").entity(String.class).isEqualTo(NUMBER_ID)
                 .path("trackSetNumber.numberTitle").entity(String.class).isEqualTo("Ouvertyr")
                 .path("trackSetNumber.spexipediaUrl").entity(String.class)
-                .isEqualTo("https://spexipedia.test/spex/" + SPEX_ID + "#number-" + NUMBER_ID);
+                .isEqualTo("https://spexipedia.test/numbers/" + NUMBER_ID);
     }
 
     @Test

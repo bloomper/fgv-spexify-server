@@ -468,7 +468,7 @@ type Track {
     numberTitle: String
     "The number's kind in Spexipedia; null when the track is not linked, the number has none or Spexipedia is unavailable."
     numberKind: NumberKind
-    "The number on its spex's page in Spexipedia."
+    "The number in Spexipedia: its address for the number, which leads to the number on its spex's page."
     spexipediaUrl: String
     "Published Spexflix videos with a chapter linked to the track; empty when Spexflix is unavailable."
     videoLinks: [VideoLink!]!
