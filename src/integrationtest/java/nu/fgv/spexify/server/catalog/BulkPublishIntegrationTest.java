@@ -73,8 +73,7 @@ class BulkPublishIntegrationTest extends AbstractIntegrationTest {
                 .document("mutation($album: ID!) { trackAdd(albumId: $album, input: {discNumber: 1, trackNumber: 2, title: \"Finalen\", lyricsSynced: false}) { id } }")
                 .variable("album", album).execute().path("trackAdd.id").entity(String.class).get();
         final String unpublishedAlbum = createAlbum();
-
-        createTrack(unpublishedAlbum);
+        final String ofUnpublishedAlbum = createTrack(unpublishedAlbum);
         graphQl(EDITOR).document("{ unpublishedTracks { id } }").execute()
                 .path("unpublishedTracks[*].id").entityList(String.class).containsExactly(withAudio, withoutAudio);
         expectError(graphQl(LISTENER).document("{ unpublishedTracks { id } }").execute(), "FORBIDDEN");
@@ -88,6 +87,20 @@ class BulkPublishIntegrationTest extends AbstractIntegrationTest {
         graphQl(EDITOR).document("{ unpublishedTracks { id } }").execute().path("unpublishedTracks").entityList(Object.class).hasSize(0);
         assertThat(inMusic(withAudio)).isTrue();
         assertThat(audited("PUBLISH", "TRACK")).isEqualTo(2);
+
+        // The music server's page tells why the others cannot be played
+        final String status = "{ libraryStatus { trackCount listedTrackCount withoutAudioTrackCount unpublishedTrackCount trashedTrackCount } }";
+
+        graphQl(EDITOR).document(status).execute()
+                .path("libraryStatus.trackCount").entity(Integer.class).isEqualTo(3)
+                .path("libraryStatus.listedTrackCount").entity(Integer.class).isEqualTo(1)
+                .path("libraryStatus.withoutAudioTrackCount").entity(Integer.class).isEqualTo(1)
+                .path("libraryStatus.unpublishedTrackCount").entity(Integer.class).isEqualTo(1)
+                .path("libraryStatus.trashedTrackCount").entity(Integer.class).isEqualTo(0);
+        graphQl(EDITOR).document("mutation($id: ID!) { trackTrash(id: $id) { id } }").variable("id", ofUnpublishedAlbum).execute().errors().verify();
+        graphQl(EDITOR).document(status).execute()
+                .path("libraryStatus.unpublishedTrackCount").entity(Integer.class).isEqualTo(0)
+                .path("libraryStatus.trashedTrackCount").entity(Integer.class).isEqualTo(1);
     }
 
     private boolean inMusic(final String trackId) throws Exception {

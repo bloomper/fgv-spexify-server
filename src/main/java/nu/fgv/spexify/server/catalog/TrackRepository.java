@@ -43,6 +43,22 @@ public interface TrackRepository extends JpaRepository<Track, Long> {
 
     long countByLocation(Location location);
 
+    /**
+     * How many tracks there are of each kind that cannot be played: in the trash (or of an album there), without audio,
+     * and with audio but outside the music folder (unpublished, or of an unpublished album).
+     */
+    @Query("""
+            SELECT new nu.fgv.spexify.server.catalog.TrackRepository$Unplayable(
+                COALESCE(SUM(CASE WHEN t.trashedAt IS NOT NULL OR a.trashedAt IS NOT NULL THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN t.trashedAt IS NULL AND a.trashedAt IS NULL AND t.fileExtension IS NULL THEN 1 ELSE 0 END), 0),
+                COALESCE(SUM(CASE WHEN t.trashedAt IS NULL AND a.trashedAt IS NULL AND t.fileExtension IS NOT NULL
+                    AND t.location <> nu.fgv.spexify.server.catalog.Location.MUSIC THEN 1 ELSE 0 END), 0))
+            FROM Track t JOIN t.album a""")
+    Unplayable countUnplayable();
+
+    record Unplayable(long trashed, long withoutAudio, long unpublished) {
+    }
+
     List<Track> findByLoudnessLufsIsNullAndTrashedAtIsNullAndFileExtensionIsNotNull();
 
     @Query("""

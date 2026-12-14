@@ -84,9 +84,11 @@ public class AdminGraphqlApi {
         callerService.current().requireEditor();
 
         final LibraryScanner.Status status = scanner.status();
+        final TrackRepository.Unplayable unplayable = trackRepository.countUnplayable();
 
         return new LibraryStatusDto(status.available(), status.scanning(), status.pending(), status.lastScanAt(),
-                status.lastError() == null ? null : StoredText.decode(status.lastError()).in(messages, locale), trackRepository.count(), trackRepository.countByLocation(Location.MUSIC));
+                status.lastError() == null ? null : StoredText.decode(status.lastError()).in(messages, locale), trackRepository.count(),
+                trackRepository.countByLocation(Location.MUSIC), unplayable.withoutAudio(), unplayable.unpublished(), unplayable.trashed());
     }
 
     @MutationMapping
@@ -118,7 +120,8 @@ public class AdminGraphqlApi {
 
     public record LibraryStatusDto(boolean navidromeAvailable, boolean scanning, boolean scanPending,
                                    @Nullable Instant lastScanAt, @Nullable String lastScanError, long trackCount,
-                                   long listedTrackCount) {
+                                   long listedTrackCount, long withoutAudioTrackCount, long unpublishedTrackCount,
+                                   long trashedTrackCount) {
     }
 
     public record AuditPageDto(List<AuditLogEntryDto> entries, long totalCount, int page, int size) {

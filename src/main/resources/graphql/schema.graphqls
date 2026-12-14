@@ -816,8 +816,16 @@ type LibraryStatus {
     scanPending: Boolean!
     lastScanAt: Instant
     lastScanError: String
+    "Every track, in the trash too."
     trackCount: Int!
+    "Playable: with audio, published, in Navidrome's music folder."
     listedTrackCount: Int!
+    "Entries of the discography waiting for their audio, outside the trash."
+    withoutAudioTrackCount: Int!
+    "With audio but not in the music folder: unpublished, or of an unpublished album; outside the trash."
+    unpublishedTrackCount: Int!
+    "In the trash, or of an album in the trash."
+    trashedTrackCount: Int!
 }
 
 type AuditPage {
