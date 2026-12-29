@@ -114,7 +114,8 @@ Tracks uploaded before that are measured by the ``LOUDNESS_SCAN`` maintenance jo
 
 Collections (``collections``, ``collection``) hold albums in an order of their own; an album can be in several, and ``Album.collections`` lists them.
 Listeners see a collection's listed albums only, and only collections with one.
-Editors create and change collections (``collectionCreate``, ``collectionUpdate``); only admins delete them, and their albums stay.
+Editors create and change collections (``collectionCreate``, ``collectionUpdate``), merge others into one (``collectionsMerge``) and split one in two (``collectionSplit``); the albums themselves are never changed.
+A collection that was merged into another, or that an editor removes (``collectionTrash``), goes to the trash with the albums it had and is shown nowhere else; ``collectionRestore`` brings it back, and only admins delete it for good (``collectionDelete``, ``trashEmpty``).
 
 ``credits(kind)`` lists the performers, melodies, original artists (the parentheses after a melody), lyricists and arrangers of listed tracks, spexare by id and others by name, and ``creditTracks(kind, name, spexareId)`` their tracks.
 A track's ``people`` are its performers, lyrics authors and arrangers: spexare in Spexregister by id, with the name Spexregister has for them, or anyone else by name; ``trackUpdate`` takes them as lists (``performers``, ``lyricsAuthors``, ``arrangers``), and editors find spexare with ``spexareSearch``.

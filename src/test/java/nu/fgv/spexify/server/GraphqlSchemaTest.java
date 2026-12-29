@@ -52,5 +52,7 @@ class GraphqlSchemaTest {
         assertThat(schema.getMutationType().getFieldDefinition("albumsMerge")).isNotNull();
         assertThat(schema.getMutationType().getFieldDefinition("albumSplit")).isNotNull();
         assertThat(schema.getType("AlbumMergeResult")).isNotNull();
+        assertThat(schema.getMutationType().getFieldDefinition("collectionsMerge")).isNotNull();
+        assertThat(schema.getMutationType().getFieldDefinition("collectionSplit")).isNotNull();
     }
 }

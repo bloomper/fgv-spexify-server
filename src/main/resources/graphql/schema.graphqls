@@ -34,9 +34,9 @@ type Query {
     years: [Int!]!
     "USER. Albums and tracks whose titles, performers, melodies or lyrics match."
     search(q: String!): SearchResult!
-    "USER. Collections with a listed album, by title; every collection for EDITOR."
+    "USER. Collections with a listed album, by title; every collection outside the trash for EDITOR."
     collections: [Collection!]!
-    "USER. A collection with a listed album; any collection for EDITOR."
+    "USER. A collection with a listed album; any collection outside the trash for EDITOR."
     collection(id: ID!): Collection
     "USER. Everyone and everything listed tracks are credited to with the kind, spexare by id and others by name, with how many tracks each. A spexare Spexregister does not name is left out."
     credits(kind: CreditKind!): [Credit!]!
@@ -64,7 +64,7 @@ type Query {
     apiKeys: [ApiKey!]!
     "ADMIN. Everyone who has used Spexify, with how many app passwords and keys they have."
     users: [UserSummary!]!
-    "EDITOR. Trashed albums and tracks."
+    "EDITOR. Trashed albums, tracks and collections."
     trash: Trash!
     "EDITOR. Unpublished tracks of published albums, neither in the trash, by album: tracks that wait for their own publishing, such as those an import added to an album that was already published. Tracks of unpublished albums are published with their album."
     unpublishedTracks: [Track!]!
@@ -152,7 +152,7 @@ type Mutation {
     trackRestore(id: ID!): Track!
     "ADMIN. Only a trashed track; deletes its file."
     trackDelete(id: ID!): Void
-    "ADMIN. Deletes every trashed album and track with their files."
+    "ADMIN. Deletes every trashed album and track with their files, and every trashed collection."
     trashEmpty: Void
     "USER. The password is shown once."
     appPasswordCreate(name: String!): AppPasswordCreated!
@@ -188,7 +188,15 @@ type Mutation {
     collectionCreate(input: CollectionInput!): Collection!
     "EDITOR. Replaces the title, description and albums."
     collectionUpdate(id: ID!, input: CollectionInput!): Collection!
-    "ADMIN. The albums stay."
+    "EDITOR. Merges collections into the target: their albums are appended to its own, in their order and without repeating one it holds, and the other collections go to the trash, where they can be restored. The target keeps its title, and its description unless it has none."
+    collectionsMerge(targetId: ID!, sourceIds: [ID!]!): CollectionMergeResult!
+    "EDITOR. Moves the albums given into a new collection, in the order they have now. At least one must stay. Returns the new collection."
+    collectionSplit(id: ID!, albumIds: [ID!]!, title: String!): Collection!
+    "EDITOR. Hides the collection everywhere except the trash; the albums stay."
+    collectionTrash(id: ID!): Collection!
+    "EDITOR. With the albums it had."
+    collectionRestore(id: ID!): Collection!
+    "ADMIN. Only a trashed collection; the albums stay."
     collectionDelete(id: ID!): Void
     "ADMIN."
     settingsUpdate(input: SettingsInput!): Settings!
@@ -858,6 +866,7 @@ type Trash {
     albums: [Album!]!
     "Trashed tracks of albums that are not trashed themselves."
     tracks: [Track!]!
+    collections: [Collection!]!
 }
 
 type LibraryStatus {
@@ -957,8 +966,19 @@ type Collection {
     description: String
     "Listed albums for listeners; every album not in the trash for EDITOR."
     albums: [Album!]!
+    trashedAt: Instant
     createdAt: Instant!
     lastModifiedAt: Instant
+}
+
+"What a merge of collections did."
+type CollectionMergeResult {
+    "The collection the others were merged into."
+    collection: Collection!
+    "Albums it gained; one it already held is not added twice."
+    added: Int!
+    "Collections put in the trash."
+    trashed: Int!
 }
 
 type CollectionRef {

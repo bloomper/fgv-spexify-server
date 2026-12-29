@@ -25,11 +25,13 @@ import org.springframework.graphql.data.method.annotation.Argument;
 import org.springframework.graphql.data.method.annotation.BatchMapping;
 import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
+import org.springframework.graphql.data.method.annotation.SchemaMapping;
 import org.springframework.stereotype.Controller;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 
 /**
@@ -42,9 +44,11 @@ import java.util.UUID;
 public class CollectionGraphqlApi {
 
     private final CollectionService service;
+    private final CollectionRestructuring restructuring;
 
-    public CollectionGraphqlApi(final CollectionService service) {
+    public CollectionGraphqlApi(final CollectionService service, final CollectionRestructuring restructuring) {
         this.service = service;
+        this.restructuring = restructuring;
     }
 
     @QueryMapping
@@ -74,6 +78,39 @@ public class CollectionGraphqlApi {
     @MutationMapping
     public CollectionDto collectionUpdate(@Argument final UUID id, @Argument final CollectionInput input) {
         return service.update(id, input);
+    }
+
+    public record CollectionMergeResultDto(CollectionDto collection, int added, int trashed) {
+    }
+
+    @MutationMapping
+    public CollectionMergeResultDto collectionsMerge(@Argument final UUID targetId, @Argument final List<UUID> sourceIds) {
+        final CollectionRestructuring.MergeResult result = restructuring.merge(targetId, sourceIds);
+
+        return new CollectionMergeResultDto(Objects.requireNonNull(service.collection(result.collectionId())), result.added(), result.trashed());
+    }
+
+    @MutationMapping
+    public CollectionDto collectionSplit(@Argument final UUID id, @Argument final List<UUID> albumIds, @Argument final String title) {
+        return Objects.requireNonNull(service.collection(restructuring.split(id, albumIds, title)));
+    }
+
+    /**
+     * The trash's collections; its albums and tracks come with it.
+     */
+    @SchemaMapping(typeName = "Trash", field = "collections")
+    public List<CollectionDto> trashedCollections() {
+        return service.trashed();
+    }
+
+    @MutationMapping
+    public CollectionDto collectionTrash(@Argument final UUID id) {
+        return service.trash(id, true);
+    }
+
+    @MutationMapping
+    public CollectionDto collectionRestore(@Argument final UUID id) {
+        return service.trash(id, false);
     }
 
     @MutationMapping

@@ -55,10 +55,12 @@ public class CatalogGraphqlApi {
     private final VideoLinkService videoLinkService;
     private final BulkPublisher bulkPublisher;
     private final AlbumRestructuring restructuring;
+    private final CollectionService collectionService;
 
     public CatalogGraphqlApi(final CatalogService service, final BrowseService browseService, final SpexService spexService,
                              final VideoLinkService videoLinkService, final BulkPublisher bulkPublisher,
-                             final AlbumRestructuring restructuring) {
+                             final AlbumRestructuring restructuring, final CollectionService collectionService) {
+        this.collectionService = collectionService;
         this.restructuring = restructuring;
         this.service = service;
         this.bulkPublisher = bulkPublisher;
@@ -302,6 +304,7 @@ public class CatalogGraphqlApi {
 
     @MutationMapping
     public @Nullable Void trashEmpty() {
+        collectionService.emptyTrash();
         service.trashEmpty();
         return null;
     }

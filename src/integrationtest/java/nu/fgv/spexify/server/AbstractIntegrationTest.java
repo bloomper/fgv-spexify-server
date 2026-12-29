@@ -447,7 +447,7 @@ public abstract class AbstractIntegrationTest {
     void resetState() throws IOException {
         spexregisterUp();
         jdbcClient.sql("SET FOREIGN_KEY_CHECKS = 0").update();
-        for (final String table : List.of("import_key", "audit_entry", "score_sync", "lyrics_revision", "api_key", "app_password", "track_person", "track", "album_spex", "album", "upload_session", "app_user", "spexipedia_category")) {
+        for (final String table : List.of("import_key", "audit_entry", "score_sync", "lyrics_revision", "api_key", "app_password", "track_person", "track", "album_spex", "album_collection_album", "album_collection", "album", "upload_session", "app_user", "spexipedia_category")) {
             jdbcClient.sql("TRUNCATE TABLE " + table).update();
         }
         jdbcClient.sql("SET FOREIGN_KEY_CHECKS = 1").update();

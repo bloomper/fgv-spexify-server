@@ -32,13 +32,14 @@ import nu.fgv.spexify.server.util.AbstractAuditable;
 import nu.fgv.spexify.server.util.Uuids;
 import org.jspecify.annotations.Nullable;
 
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
 /**
  * Albums grouped in an order of their own, e.g. a spex's recordings over the years. An album can be in several
- * collections; removing a collection leaves its albums alone.
+ * collections; removing a collection leaves its albums alone. One in the trash keeps its albums, for restoring it.
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -62,10 +63,17 @@ public class AlbumCollection extends AbstractAuditable {
     @Column(name = "description")
     private @Nullable String description;
 
+    @Column(name = "trashed_at")
+    private @Nullable Instant trashedAt;
+
     @ManyToMany
     @JoinTable(name = "album_collection_album",
             joinColumns = @JoinColumn(name = "collection_id"),
             inverseJoinColumns = @JoinColumn(name = "album_id"))
     @OrderColumn(name = "position")
     private List<Album> albums = new ArrayList<>();
+
+    public boolean isTrashed() {
+        return trashedAt != null;
+    }
 }
