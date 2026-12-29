@@ -37,6 +37,10 @@ public enum Role {
      */
     NOTIFY,
     /**
+     * Spexarkivet's service account: which published tracks are recordings of given numbers.
+     */
+    ARCHIVE,
+    /**
      * The import API (Spexipedia's docs/content-import.md, section 4): fgv-content-migration's and Spexipedia's service
      * accounts. It acts as an editor only while an import runs.
      */

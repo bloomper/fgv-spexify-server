@@ -134,6 +134,12 @@ public final class CatalogDtos {
     }
 
     /**
+     * A listed track that is a recording of a number, for Spexarkivet.
+     */
+    public record NumberTrackDto(UUID numberId, UUID trackId, String trackTitle, UUID albumId, String albumTitle) {
+    }
+
+    /**
      * Someone credited in the listed tracks with how many tracks: a spexare by id, anyone else by name.
      */
     public record CreditDto(String name, int trackCount, @Nullable UUID spexareId) {

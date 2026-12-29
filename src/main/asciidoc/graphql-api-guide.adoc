@@ -78,6 +78,10 @@ Spexify Server uses the following roles, which are client roles on ``fgv-spexify
 |EDITOR|Creates albums, uploads tracks, edits metadata, publishes and trashes
 |ADMIN|Everything an editor does, plus settings, users' credentials, the music server and permanent deletes
 |SPEXFLIX|Held only by Spexflix's service account, which reads published tracks to link Spexflix's chapters
+|SPEXIPEDIA|Held only by Spexipedia's service account, which reads the published albums of spex and tracks of numbers
+|NOTIFY|Held only by Spexipedia's service account, which tells Spexify that its change feed has something new
+|ARCHIVE|Held only by Spexarkivet's service account, which reads the published tracks that are recordings of given numbers
+|IMPORT|Held only by service accounts that import albums and tracks; it acts as an editor only while an import runs
 
 |===
 
@@ -151,6 +155,7 @@ Without ``API_SPEXFLIX_GRAPHQL_URL`` there are no links.
 Tracks show the sheet music of their number (``Track.sheetMusic``), read from Spexarkivet's ``spexifySheetMusic`` as ``fgv-spexify-service`` with the archive's ``SPEXIFY`` role, for users who also have ``USER`` on ``fgv-archive``; the files are passed on by the xref:resources/track.adoc#sheet_music[HTTP API].
 ``Track.scoreSyncs`` are the maps that make a cursor follow a MusicXML score while the recording plays: made by hand (``scoreSyncSave``) or found by aligning the recording with the score (``scoreAlign``, and the ``SCORE_ALIGN`` maintenance job).
 Without ``API_ARCHIVE_GRAPHQL_URL`` there is no sheet music.
+Spexarkivet in turn reads ``archiveTracks`` with the ``ARCHIVE`` role: the published tracks with audio that are recordings of given numbers (at most 500), so that its pages about a number can link to them.
 
 [[lyrics]]
 == Lyrics

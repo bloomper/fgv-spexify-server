@@ -76,6 +76,10 @@ public record Caller(String subject, String username, @Nullable String displayNa
         return roles.contains(Role.SPEXIPEDIA);
     }
 
+    public boolean isArchiveService() {
+        return roles.contains(Role.ARCHIVE);
+    }
+
     public boolean isNotifier() {
         return roles.contains(Role.NOTIFY);
     }

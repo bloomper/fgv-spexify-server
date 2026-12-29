@@ -28,6 +28,7 @@ import nu.fgv.spexify.server.catalog.CatalogDtos.AlbumFilter;
 import nu.fgv.spexify.server.catalog.CatalogDtos.AlbumInput;
 import nu.fgv.spexify.server.catalog.CatalogDtos.AlbumSpexDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.CategoryDto;
+import nu.fgv.spexify.server.catalog.CatalogDtos.NumberTrackDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.ReplayGainDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.SearchResultDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.TrackDto;
@@ -165,6 +166,8 @@ public class CatalogService {
     }
 
     static final int MAX_PEOPLE = 100;
+    /** How many numbers Spexarkivet may ask for at a time; further ones are left out. */
+    private static final int MAX_NUMBERS = 500;
 
     /**
      * The people to credit with a kind: a spexare by id, otherwise a name, as written; rows with neither are left out.
@@ -476,6 +479,23 @@ public class CatalogService {
             throw new AccessDeniedException("SPEXFLIX or USER required");
         }
         return trackRepository.findByUuidIn(ids).stream().filter(Track::isListed).map(CatalogService::toRef).toList();
+    }
+
+    /**
+     * ARCHIVE. The listed tracks that are recordings of the numbers, for Spexarkivet's pages about them.
+     */
+    @Transactional(readOnly = true)
+    public List<NumberTrackDto> archiveTracks(final List<UUID> numberIds) {
+        if (!callerService.current().isArchiveService()) {
+            throw new AccessDeniedException("ARCHIVE required");
+        }
+
+        final List<UUID> numbers = numberIds.subList(0, Math.min(numberIds.size(), MAX_NUMBERS));
+
+        return numbers.isEmpty() ? List.of() : trackRepository.findListedByNumber(numbers).stream()
+                .map(track -> new NumberTrackDto(Objects.requireNonNull(track.getNumberId()), track.getUuid(), track.getTitle(),
+                        track.getAlbum().getUuid(), track.getAlbum().getTitle()))
+                .toList();
     }
 
     @Transactional(readOnly = true)

@@ -52,6 +52,10 @@ public final class TestCallers {
         return new Caller("client:fgv-content-migration", "service-account-fgv-content-migration", null, Set.of(Role.IMPORT), false);
     }
 
+    public static Caller archiveService() {
+        return new Caller("client:fgv-archive-service", "service-account-fgv-archive-service", null, Set.of(Role.ARCHIVE), false);
+    }
+
     public static Caller spexflixService() {
         return new Caller("client:fgv-spexflix-service", "service-account-fgv-spexflix-service", null, Set.of(Role.SPEXFLIX), false);
     }

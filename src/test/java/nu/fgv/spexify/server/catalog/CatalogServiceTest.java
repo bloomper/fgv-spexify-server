@@ -38,6 +38,7 @@ import nu.fgv.spexify.server.spex.SpexService;
 import nu.fgv.spexify.server.upload.UploadService;
 import nu.fgv.spexify.server.user.Caller;
 import nu.fgv.spexify.server.user.CallerService;
+import nu.fgv.spexify.server.util.TestUuids;
 import nu.fgv.spexify.server.util.error.BadRequestException;
 import nu.fgv.spexify.server.util.error.ResourceNotFoundException;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +58,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.LongStream;
 
 import static nu.fgv.spexify.server.util.TestUuids.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -365,6 +367,36 @@ class CatalogServiceTest {
         when(trackRepository.findListedBySpex(Set.of(uuid(7), uuid(8)))).thenReturn(List.of(published.getTracks().getFirst()));
         assertThat(service.spexTracks(List.of(uuid(7), uuid(8), uuid(7)))).extracting(CatalogDtos.TrackRefDto::title).containsExactly("Ouvertyr");
         assertThat(service.spexTracks(List.of())).isEmpty();
+    }
+
+    @Test
+    void archiveTracksAreForSpexarkivetOnly() {
+        for (final Caller caller : List.of(TestCallers.listener(), TestCallers.admin(), TestCallers.spexflixService(), TestCallers.importer())) {
+            as(caller);
+            assertThatThrownBy(() -> service.archiveTracks(List.of(uuid(21)))).isInstanceOf(AccessDeniedException.class);
+        }
+
+        final Track track = published.getTracks().getFirst();
+
+        track.setNumberId(uuid(21));
+        as(TestCallers.archiveService());
+        when(trackRepository.findListedByNumber(List.of(uuid(21), uuid(22)))).thenReturn(List.of(track));
+        assertThat(service.archiveTracks(List.of(uuid(21), uuid(22)))).containsExactly(
+                new CatalogDtos.NumberTrackDto(uuid(21), track.getUuid(), "Ouvertyr", published.getUuid(), published.getTitle()));
+        assertThat(service.archiveTracks(List.of())).isEmpty();
+        // And nothing else
+        assertThatThrownBy(() -> service.tracksByIds(List.of(uuid(11)))).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.trash()).isInstanceOf(AccessDeniedException.class);
+    }
+
+    @Test
+    void archiveTracksAnswersForAtMost500Numbers() {
+        final List<UUID> numbers = LongStream.rangeClosed(1, 501).mapToObj(TestUuids::uuid).toList();
+
+        as(TestCallers.archiveService());
+        service.archiveTracks(numbers);
+
+        verify(trackRepository).findListedByNumber(numbers.subList(0, 500));
     }
 
     @Test

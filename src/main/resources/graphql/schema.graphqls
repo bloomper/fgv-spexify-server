@@ -80,6 +80,8 @@ type Query {
     tracksByNavidromeIds(ids: [String!]!): [Track!]!
     "SPEXFLIX or USER. Published tracks by id; unknown and unpublished ones are left out."
     tracksByIds(ids: [ID!]!): [TrackRef!]!
+    "ARCHIVE. The published tracks with audio, of published albums outside the trash, that are recordings of the numbers in Spexipedia. At most 500 ids."
+    archiveTracks(numberIds: [ID!]!): [NumberTrack!]!
     "ADMIN. The scheduled maintenance jobs, with their schedules and how their latest runs went."
     maintenanceJobs: [MaintenanceJobStatus!]!
     "ADMIN. How the copy of Spexipedia's base data follows its change feed, and the latest changes that were skipped."
@@ -796,6 +798,15 @@ type TrackRef {
     albumTitle: String!
     "The album's main spex."
     spexId: ID
+}
+
+"A track that is a recording of a number, for Spexarkivet."
+type NumberTrack {
+    numberId: ID!
+    trackId: ID!
+    trackTitle: String!
+    albumId: ID!
+    albumTitle: String!
 }
 
 type SearchResult {

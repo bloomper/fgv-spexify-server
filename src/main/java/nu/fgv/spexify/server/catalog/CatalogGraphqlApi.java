@@ -19,6 +19,7 @@ package nu.fgv.spexify.server.catalog;
 import nu.fgv.spexify.server.catalog.CatalogDtos.AlbumDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.AlbumInput;
 import nu.fgv.spexify.server.catalog.CatalogDtos.CategoryDto;
+import nu.fgv.spexify.server.catalog.CatalogDtos.NumberTrackDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.SearchResultDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.TrackDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.TrackInput;
@@ -141,6 +142,11 @@ public class CatalogGraphqlApi {
     @QueryMapping
     public List<TrackRefDto> spexTracks(@Argument final List<UUID> spexIds) {
         return service.spexTracks(spexIds);
+    }
+
+    @QueryMapping
+    public List<NumberTrackDto> archiveTracks(@Argument final List<UUID> numberIds) {
+        return service.archiveTracks(numberIds);
     }
 
     @QueryMapping
