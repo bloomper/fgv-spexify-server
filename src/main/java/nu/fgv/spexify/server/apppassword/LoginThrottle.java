@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.Locale;
+import java.util.Optional;
 
 /**
  * Limits failed Subsonic logins per username and per IP address. After the configured number of failures within the
@@ -72,6 +73,13 @@ public class LoginThrottle {
         return locked(user(username));
     }
 
+    /**
+     * When the username's lock-out ends, or empty when it is not locked.
+     */
+    public Optional<Instant> usernameLockedUntil(final String username) {
+        return lockedUntil(user(username));
+    }
+
     public void failed(final String username, final String address) {
         final var settings = settingsService.current();
 
@@ -95,9 +103,11 @@ public class LoginThrottle {
     }
 
     private boolean locked(final String key) {
-        final Instant until = locks.getIfPresent(key);
+        return lockedUntil(key).isPresent();
+    }
 
-        return until != null && until.isAfter(clock.instant());
+    private Optional<Instant> lockedUntil(final String key) {
+        return Optional.ofNullable(locks.getIfPresent(key)).filter(until -> until.isAfter(clock.instant()));
     }
 
     private void record(final String key, final int attempts, final int minutes) {

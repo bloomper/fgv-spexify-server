@@ -17,7 +17,11 @@
 package nu.fgv.spexify.server.apppassword;
 
 import nu.fgv.spexify.server.AbstractIntegrationTest;
+import nu.fgv.spexify.server.settings.Settings;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,6 +32,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * @since 1.0
  */
 class AccountIntegrationTest extends AbstractIntegrationTest {
+
+    @Autowired
+    private LoginThrottle throttle;
 
     @Test
     void aListenerKeepsAppPasswordsAndApiKeys() {
@@ -63,6 +70,27 @@ class AccountIntegrationTest extends AbstractIntegrationTest {
         graphQl(ADMIN).document("mutation($id: ID!) { userUnlock(userId: $id) }").variable("id", userId).execute().errors().verify();
         graphQl(LISTENER).document("{ appPasswords { id } }").execute().path("appPasswords").entityList(Object.class).hasSize(0);
         assertThat(jdbcClient.sql("SELECT COUNT(*) FROM audit_entry WHERE action = 'REVOKE'").query(Long.class).single()).isEqualTo(1);
+    }
+
+    @Test
+    void aUserLockedOutOfTheAppsIsToldUntilWhenAndNoOneElseIs() {
+        final String document = "{ appLoginLockedUntil }";
+
+        graphQl(LISTENER).document(document).execute().path("appLoginLockedUntil").valueIsNull();
+        for (int i = 0; i < new Settings().getLockoutAttempts(); i++) {
+            http().get().uri("/rest/ping?u={user}&p=fel&v=1.16.1&c=test&f=json", LISTENER).retrieve().toBodilessEntity();
+        }
+
+        try {
+            graphQl(LISTENER).document(document).execute().path("appLoginLockedUntil").entity(String.class)
+                    .satisfies(until -> assertThat(Instant.parse(until)).isAfter(Instant.now()));
+            graphQl(EDITOR).document(document).execute().path("appLoginLockedUntil").valueIsNull();
+            expectError(graphQl(NO_ACCESS).document(document).execute(), "FORBIDDEN");
+        } finally {
+            // The lock lives in memory, and the other tests log in as the same user
+            throttle.unlock(LISTENER);
+        }
+        graphQl(LISTENER).document(document).execute().path("appLoginLockedUntil").valueIsNull();
     }
 
     @Test

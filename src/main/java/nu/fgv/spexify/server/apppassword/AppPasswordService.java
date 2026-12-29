@@ -152,6 +152,14 @@ public class AppPasswordService {
         password.setRevokedAt(clock.instant());
     }
 
+    /**
+     * When the lock-out of the caller's own username in apps ends, or empty when it is not locked out.
+     */
+    @Transactional
+    public Optional<Instant> lockedUntil() {
+        return throttle.usernameLockedUntil(currentUser().getUsername());
+    }
+
     @Transactional
     public List<ApiKeyDto> apiKeys() {
         final AppUser user = currentUser();

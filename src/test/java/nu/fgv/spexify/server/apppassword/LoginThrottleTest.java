@@ -69,9 +69,12 @@ class LoginThrottleTest {
         fail("lisa", "10.0.0.1", 1);
         assertThat(throttle.isUsernameLocked("lisa")).isTrue();
         assertThat(throttle.isLocked("lisa", "10.0.0.2")).isTrue();
+        assertThat(throttle.usernameLockedUntil("Lisa")).contains(clock.instant().plus(Duration.ofMinutes(15)));
+        assertThat(throttle.usernameLockedUntil("erik")).isEmpty();
 
         clock.advance(Duration.ofMinutes(16));
         assertThat(throttle.isUsernameLocked("lisa")).isFalse();
+        assertThat(throttle.usernameLockedUntil("lisa")).isEmpty();
     }
 
     @Test

@@ -62,6 +62,8 @@ type Query {
     appPasswords: [AppPassword!]!
     "USER. The caller's API keys that are not revoked."
     apiKeys: [ApiKey!]!
+    "USER. When the lock-out of the caller's username in apps ends, after too many failed attempts to log in with it; null when it is not locked out."
+    appLoginLockedUntil: Instant
     "ADMIN. Everyone who has used Spexify, with how many app passwords and keys they have."
     users: [UserSummary!]!
     "EDITOR. Trashed albums, tracks and collections."
