@@ -101,10 +101,12 @@ public abstract class AbstractIntegrationTest {
     protected static final String MCP_PATH = "/api/mcp";
     protected static final String SPEX_ID = "00000000-0000-7000-8000-000000000001";
     protected static final String NUMBER_ID = "00000000-0000-7000-8000-0000000000b1";
-    protected static final WireMockServer SPEXIPEDIA = new WireMockServer(options().dynamicPort());
-    protected static final WireMockServer SPEXREGISTER = new WireMockServer(options().dynamicPort());
-    protected static final WireMockServer SPEXFLIX = new WireMockServer(options().dynamicPort());
-    protected static final WireMockServer ARCHIVE = new WireMockServer(options().dynamicPort());
+    // Bound to 127.0.0.1, as the application (server.address): bound to every address, they may get a port that another
+    // program listens on there, which then gets the requests
+    protected static final WireMockServer SPEXIPEDIA = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort());
+    protected static final WireMockServer SPEXREGISTER = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort());
+    protected static final WireMockServer SPEXFLIX = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort());
+    protected static final WireMockServer ARCHIVE = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort());
     // An editor who also has access to Spexarkivet, and so sees sheet music
     protected static final String ARCHIVE_EDITOR = "noter" + DOMAIN;
     protected static final Path MEDIA = Path.of("build/integrationtest-data/media").toAbsolutePath();
