@@ -115,6 +115,32 @@ class CollectionIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void theAlbumsOfACollectionAreSavedInANewOrder() {
+        final String a = album("A");
+        final String b = album("B");
+        final String c = album("C");
+        final String d = album("D");
+        final String id = collection("Alla år", a, b, c);
+
+        reorder(id, c, a, b);
+        assertThat(albumsOf(id)).containsExactly("C", "A", "B");
+        // Two that change places
+        reorder(id, c, b, a);
+        assertThat(albumsOf(id)).containsExactly("C", "B", "A");
+        // A new one first
+        reorder(id, d, c, b, a);
+        assertThat(albumsOf(id)).containsExactly("D", "C", "B", "A");
+        // One out of the middle, one moved
+        reorder(id, a, d, b);
+        assertThat(albumsOf(id)).containsExactly("A", "D", "B");
+    }
+
+    private void reorder(final String id, final String... albumIds) {
+        graphQl(EDITOR).document("mutation($id: ID!, $albums: [ID!]!) { collectionUpdate(id: $id, input: {title: \"Alla år\", albumIds: $albums}) { id } }")
+                .variables(Map.of("id", id, "albums", List.of(albumIds))).execute().errors().verify();
+    }
+
+    @Test
     void onlyAdminsDeleteCollectionsAndOnlyFromTheTrash() {
         final String a = album("A");
         final String first = collection("Första", a);

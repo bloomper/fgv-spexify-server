@@ -252,6 +252,8 @@ public class CollectionService {
         collection.setTitle(title);
         collection.setDescription(blankToNull(input.description(), MAX_DESCRIPTION));
         collection.getAlbums().clear();
+        // The rows go before the new ones come: moved one by one, an album would for a moment be in the collection twice
+        repository.flush();
         ids.forEach(albumId -> collection.getAlbums().add(albums.get(albumId)));
     }
 
