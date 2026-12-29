@@ -33,7 +33,7 @@ import java.util.regex.Pattern;
 
 /**
  * Puts usernames in place of the names Navidrome knows users by. Navidrome's names never change and are nothing to show
- * ({@link AppUser#getNavidromeUsername()}); its answers name the owner of a playlist and whose queue, bookmark or
+ * ({@code AppUser.navidromeUsername}); its answers name the owner of a playlist and whose queue, bookmark or
  * account it is, and apps compare those with the username they logged in with.
  *
  * @author Anders Jacobsson
