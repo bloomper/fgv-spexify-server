@@ -18,6 +18,7 @@ package nu.fgv.spexify.server.user;
 
 import nu.fgv.spexify.server.util.security.SecurityUtil;
 import org.jspecify.annotations.Nullable;
+import org.springframework.dao.ConcurrencyFailureException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.authentication.AuthenticationCredentialsNotFoundException;
 import org.springframework.security.core.GrantedAuthority;
@@ -52,6 +53,7 @@ public class CallerService {
     private static final String PREFIX = "ROLE_" + SecurityUtil.CLIENT_ID + "_";
     private static final String SPEXFLIX_USER = "ROLE_fgv-spexflix_USER";
     private static final String ARCHIVE_USER = "ROLE_fgv-archive_USER";
+    private static final int ATTEMPTS = 5;
     private static final Duration LAST_SEEN_RESOLUTION = Duration.ofMinutes(10);
 
     private final AppUserRepository repository;
@@ -128,7 +130,8 @@ public class CallerService {
     }
 
     /**
-     * Records the caller as a user, or refreshes their username, name and when they were last seen.
+     * Records the caller as a user, or refreshes their username, name and when they were last seen. A username that has
+     * changed in Keycloak changes here only: Navidrome goes on knowing them by the same name.
      */
     public AppUser record(final Caller caller) {
         // A page fires several requests at once; one at a time per user keeps their first ones from racing to insert
@@ -136,10 +139,17 @@ public class CallerService {
 
         lock.lock();
         try {
-            return Objects.requireNonNull(transactionTemplate.execute(_ -> recordInTransaction(caller)));
-        } catch (final DataIntegrityViolationException e) {
-            // Another instance of the server inserted them first; now the row exists
-            return Objects.requireNonNull(transactionTemplate.execute(_ -> recordInTransaction(caller)));
+            for (int attempt = 1; ; attempt++) {
+                try {
+                    return Objects.requireNonNull(transactionTemplate.execute(_ -> recordInTransaction(caller)));
+                } catch (final DataIntegrityViolationException | ConcurrencyFailureException e) {
+                    // Another instance of the server inserted them first, or someone whose username they take over (or
+                    // who takes over theirs) was recorded at the same time; now the rows are there
+                    if (attempt == ATTEMPTS) {
+                        throw e;
+                    }
+                }
+            }
         } finally {
             if (!lock.hasQueuedThreads()) {
                 recording.remove(caller.subject(), lock);
@@ -163,12 +173,30 @@ public class CallerService {
                 || !caller.username().equals(user.getUsername())
                 || !Objects.equals(caller.displayName(), user.getDisplayName())
                 || user.getLastSeenAt().plus(LAST_SEEN_RESOLUTION).isBefore(now)) {
-            user.setUsername(caller.username());
+            if (!caller.username().equals(user.getUsername())) {
+                release(caller);
+                user.changeUsername(caller.username());
+            }
             user.setDisplayName(caller.displayName());
             user.setLastSeenAt(now);
             return repository.save(user);
         }
         return user;
+    }
+
+    /**
+     * Keycloak gives a username to one account at a time, so someone else recorded with the caller's no longer has it:
+     * their account was deleted, or their address changed and they have not logged in since. They keep everything but
+     * the username, and the caller gets nothing of theirs.
+     */
+    private void release(final Caller caller) {
+        repository.findByUsername(caller.username())
+                .filter(other -> !other.getSubject().equals(caller.subject()))
+                .ifPresent(other -> {
+                    other.changeUsername(null);
+                    // Before the caller's own row, or the username would be there twice
+                    repository.saveAndFlush(other);
+                });
     }
 
     /**

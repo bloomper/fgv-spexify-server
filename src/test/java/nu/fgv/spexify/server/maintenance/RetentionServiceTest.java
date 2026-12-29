@@ -53,7 +53,8 @@ class RetentionServiceTest {
     private static AppUser user(final String username) {
         final AppUser user = new AppUser();
 
-        user.setUsername(username);
+        user.setUsername(username + "@spexify.test");
+        user.setNavidromeUsername(username);
         return user;
     }
 

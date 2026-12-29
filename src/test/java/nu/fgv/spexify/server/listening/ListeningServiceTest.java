@@ -43,6 +43,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -107,13 +108,14 @@ class ListeningServiceTest {
         lisa = new AppUser();
         lisa.setId(5L);
         lisa.setUsername("lisa@spexify.test");
+        lisa.setNavidromeUsername("nd-lisa");
         album = new Album();
         album.setId(2L);
         album.setNavidromeId("nd-album");
         track = new Track();
         track.setId(11L);
         track.setNavidromeId("nd-song");
-        lenient().when(userRepository.findByUsername("lisa@spexify.test")).thenReturn(Optional.of(lisa));
+        lenient().when(userRepository.findByNavidromeUsername("nd-lisa")).thenReturn(Optional.of(lisa));
         lenient().when(trackRepository.findByNavidromeIdIn(List.of("nd-song"))).thenReturn(List.of(track));
         lenient().when(albumRepository.findByNavidromeIdIn(List.of("nd-album"))).thenReturn(List.of(album));
         lenient().when(trackListeningRepository.save(any())).thenAnswer(invocation -> invocation.getArgument(0));
@@ -128,12 +130,12 @@ class ListeningServiceTest {
         when(trackListeningRepository.findByUserIdAndTrackId(5L, 11L)).thenReturn(Optional.of(songState));
         when(albumListeningRepository.findByUserIdAndAlbumId(5L, 2L)).thenReturn(Optional.of(albumState));
 
-        service.accepted("lisa@spexify.test", "setrating", parameters("id", "nd-song", "rating", "4"));
-        service.accepted("lisa@spexify.test", "setrating", parameters("id", "nd-album", "rating", "3"));
+        service.accepted("nd-lisa", "setrating", parameters("id", "nd-song", "rating", "4"));
+        service.accepted("nd-lisa", "setrating", parameters("id", "nd-album", "rating", "3"));
         assertThat(songState.getRating()).isEqualTo(4);
         assertThat(albumState.getRating()).isEqualTo(3);
 
-        service.accepted("lisa@spexify.test", "setrating", parameters("id", "nd-song", "rating", "0"));
+        service.accepted("nd-lisa", "setrating", parameters("id", "nd-song", "rating", "0"));
         assertThat(songState.getRating()).isNull();
     }
 
@@ -145,11 +147,11 @@ class ListeningServiceTest {
         when(trackListeningRepository.findByUserIdAndTrackId(5L, 11L)).thenReturn(Optional.of(songState));
         when(albumListeningRepository.findByUserIdAndAlbumId(5L, 2L)).thenReturn(Optional.of(albumState));
 
-        service.accepted("lisa@spexify.test", "star", parameters("id", "nd-song", "albumId", "nd-album"));
+        service.accepted("nd-lisa", "star", parameters("id", "nd-song", "albumId", "nd-album"));
         assertThat(songState.getLikedAt()).isEqualTo(NOW);
         assertThat(albumState.getLikedAt()).isEqualTo(NOW);
 
-        service.accepted("lisa@spexify.test", "unstar", parameters("id", "nd-song"));
+        service.accepted("nd-lisa", "unstar", parameters("id", "nd-song"));
         assertThat(songState.getLikedAt()).isNull();
     }
 
@@ -160,9 +162,9 @@ class ListeningServiceTest {
 
         when(trackListeningRepository.findByUserIdAndTrackId(5L, 11L)).thenReturn(Optional.of(songState));
 
-        service.accepted("lisa@spexify.test", "scrobble", parameters("id", "nd-song", "time", Long.toString(played.toEpochMilli())));
-        service.accepted("lisa@spexify.test", "scrobble", parameters("id", "nd-song"));
-        service.accepted("lisa@spexify.test", "scrobble", parameters("id", "nd-song", "submission", "false"));
+        service.accepted("nd-lisa", "scrobble", parameters("id", "nd-song", "time", Long.toString(played.toEpochMilli())));
+        service.accepted("nd-lisa", "scrobble", parameters("id", "nd-song"));
+        service.accepted("nd-lisa", "scrobble", parameters("id", "nd-song", "submission", "false"));
 
         assertThat(songState.getPlayCount()).isEqualTo(2);
         assertThat(songState.getLastPlayedAt()).isEqualTo(NOW);
@@ -171,7 +173,7 @@ class ListeningServiceTest {
     @Test
     void unknownUsersAndSongsAreIgnored() {
         service.accepted("someone@spexify.test", "setrating", parameters("id", "nd-song", "rating", "4"));
-        service.accepted("lisa@spexify.test", "setrating", parameters("id", "nd-unknown", "rating", "4"));
+        service.accepted("nd-lisa", "setrating", parameters("id", "nd-unknown", "rating", "4"));
 
         verify(trackListeningRepository, never()).save(any());
         verify(albumListeningRepository, never()).save(any());
@@ -184,8 +186,8 @@ class ListeningServiceTest {
         stale.setTrackId(99L);
         when(userRepository.findAll()).thenReturn(List.of(lisa));
         when(navidrome.systemUser()).thenReturn("spexify-system");
-        when(navidrome.songStates("lisa@spexify.test")).thenReturn(List.of(new NavidromeClient.SongState("nd-song", 5, NOW, 7, NOW)));
-        when(navidrome.albumStates("lisa@spexify.test")).thenReturn(List.of());
+        when(navidrome.songStates("nd-lisa")).thenReturn(List.of(new NavidromeClient.SongState("nd-song", 5, NOW, 7, NOW)));
+        when(navidrome.albumStates("nd-lisa")).thenReturn(List.of());
         when(trackListeningRepository.findByUserId(5L)).thenReturn(List.of(stale));
 
         service.sync();
@@ -201,16 +203,54 @@ class ListeningServiceTest {
 
         other.setId(6L);
         other.setUsername("olle@spexify.test");
+        other.setNavidromeUsername("nd-olle");
         when(userRepository.findAll()).thenReturn(List.of(other, lisa));
         when(navidrome.systemUser()).thenReturn("spexify-system");
-        when(navidrome.songStates("olle@spexify.test")).thenThrow(new IOException("down"));
-        when(navidrome.songStates("lisa@spexify.test")).thenReturn(List.of());
-        when(navidrome.albumStates("lisa@spexify.test")).thenReturn(List.of());
+        when(navidrome.songStates("nd-olle")).thenThrow(new IOException("down"));
+        when(navidrome.songStates("nd-lisa")).thenReturn(List.of());
+        when(navidrome.albumStates("nd-lisa")).thenReturn(List.of());
 
         service.sync();
 
-        verify(trackListeningRepository).findByUserId(5L);
+        verify(trackListeningRepository, atLeastOnce()).findByUserId(5L);
         verify(trackListeningRepository, never()).findByUserId(6L);
+    }
+
+    @Test
+    void whatWasCopiedIsKeptWhenNavidromeHasNothingAtAllOfTheUser() throws IOException {
+        final TrackListening liked = new TrackListening();
+        final AlbumListening rated = new AlbumListening();
+
+        liked.setTrackId(11L);
+        liked.setLikedAt(NOW);
+        rated.setAlbumId(2L);
+        rated.setRating(4);
+        when(userRepository.findAll()).thenReturn(List.of(lisa));
+        when(navidrome.systemUser()).thenReturn("spexify-system");
+        when(navidrome.songStates("nd-lisa")).thenReturn(List.of());
+        when(navidrome.albumStates("nd-lisa")).thenReturn(List.of());
+        when(trackListeningRepository.findByUserId(5L)).thenReturn(List.of(liked)).thenReturn(List.of());
+        lenient().when(albumListeningRepository.findByUserId(5L)).thenReturn(List.of(rated));
+
+        service.sync();
+        service.sync();
+
+        verify(trackListeningRepository, never()).delete(any());
+        verify(albumListeningRepository, never()).delete(any());
+    }
+
+    @Test
+    void copiesThatSayNothingAnyLongerAreRemoved() throws IOException {
+        final TrackListening takenBack = new TrackListening();
+
+        takenBack.setTrackId(11L);
+        when(userRepository.findAll()).thenReturn(List.of(lisa));
+        when(navidrome.systemUser()).thenReturn("spexify-system");
+        when(trackListeningRepository.findByUserId(5L)).thenReturn(List.of(takenBack));
+
+        service.sync();
+
+        verify(trackListeningRepository).delete(takenBack);
     }
 
     @Test

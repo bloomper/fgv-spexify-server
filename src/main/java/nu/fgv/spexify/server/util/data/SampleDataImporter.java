@@ -368,6 +368,8 @@ public class SampleDataImporter {
 
         user.setSubject(subject);
         user.setUsername(email);
+        // Navidrome's database is kept, so the same name every time keeps what the sample users have there
+        user.setNavidromeUsername(email);
         user.setDisplayName(displayName);
         user.setCreatedAt(now);
         user.setLastSeenAt(now);

@@ -16,28 +16,39 @@
 
 package nu.fgv.spexify.server.user;
 
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import lombok.Getter;
 import lombok.Setter;
 import nu.fgv.spexify.server.util.Uuids;
+import org.hibernate.annotations.DynamicUpdate;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
 import org.jspecify.annotations.Nullable;
 
 import java.time.Instant;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 /**
  * Someone who has used Spexify, copied from their login: the Keycloak subject, the username they type into Subsonic
- * apps (and that Navidrome knows them by) and their display name.
+ * apps and their display name. The username is their address and may change; {@link #navidromeUsername}, by which
+ * Navidrome knows them, never does, so what they have there stays theirs.
  *
  * @author Anders Jacobsson
  * @since 1.0
  */
 @Entity
+@DynamicUpdate
 @Table(name = "app_user")
 @Getter
 @Setter
@@ -53,8 +64,26 @@ public class AppUser {
     @Column(name = "subject", nullable = false, updatable = false)
     private String subject;
 
+    /**
+     * Null when someone else's account has it now and this one has not logged in with its new one yet.
+     */
+    @Column(name = "username")
+    private @Nullable String username;
+
+    /**
+     * The name Navidrome knows the user by, never shown to anyone. A new user's is their uuid, which no one had before.
+     */
+    @Column(name = "navidrome_username", nullable = false, updatable = false)
+    private String navidromeUsername = uuid.toString();
+
+    /**
+     * Usernames the user had before, which their apps may still log in with.
+     */
+    @ElementCollection(fetch = FetchType.EAGER)
+    @CollectionTable(name = "app_user_former_username", joinColumns = @JoinColumn(name = "user_id"))
     @Column(name = "username", nullable = false)
-    private String username;
+    @Fetch(FetchMode.SUBSELECT)
+    private Set<String> formerUsernames = new HashSet<>();
 
     @Column(name = "display_name")
     private @Nullable String displayName;
@@ -64,4 +93,38 @@ public class AppUser {
 
     @Column(name = "last_seen_at", nullable = false)
     private Instant lastSeenAt;
+
+    /**
+     * Gives the user a new username, or none when it is someone else's now; their apps may go on using the old one.
+     */
+    public void changeUsername(final @Nullable String changed) {
+        final String former = username;
+
+        username = changed;
+        if (former != null && !former.equalsIgnoreCase(changed) && formerUsernames.stream().noneMatch(former::equalsIgnoreCase)) {
+            formerUsernames.add(former);
+        }
+        if (changed != null) {
+            formerUsernames.removeIf(changed::equalsIgnoreCase);
+        }
+    }
+
+    /**
+     * The username, or one they had while the new one is not known.
+     */
+    public String shownUsername() {
+        return username != null ? username : formerUsernames.stream().sorted().findFirst().orElse("");
+    }
+
+    /**
+     * Every username the user's apps may log in with.
+     */
+    public Set<String> loginUsernames() {
+        final Set<String> all = new HashSet<>(formerUsernames);
+
+        if (username != null) {
+            all.add(username);
+        }
+        return all;
+    }
 }

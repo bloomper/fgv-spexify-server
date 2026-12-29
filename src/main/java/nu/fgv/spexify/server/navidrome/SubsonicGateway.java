@@ -41,6 +41,7 @@ import java.io.OutputStream;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Arrays;
 import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -87,12 +88,14 @@ public class SubsonicGateway {
     private final JwtDecoder jwtDecoder;
     private final JwtAuthenticationConverter jwtAuthenticationConverter;
     private final List<SubsonicActivityListener> listeners;
+    private final NavidromeUsernames usernames;
 
     public SubsonicGateway(final NavidromeClient navidrome, final AppPasswordService appPasswordService,
                            final AccessChecker accessChecker, final LoginThrottle throttle,
                            final CallerService callerService, final JwtDecoder jwtDecoder,
                            final JwtAuthenticationConverter jwtAuthenticationConverter,
-                           final List<SubsonicActivityListener> listeners) {
+                           final List<SubsonicActivityListener> listeners, final NavidromeUsernames usernames) {
+        this.usernames = usernames;
         this.navidrome = navidrome;
         this.appPasswordService = appPasswordService;
         this.accessChecker = accessChecker;
@@ -170,7 +173,7 @@ public class SubsonicGateway {
         if (user == null) {
             return;
         }
-        if (user.username().equalsIgnoreCase(navidrome.systemUser())) {
+        if (user.navidromeUsername().equalsIgnoreCase(navidrome.systemUser())) {
             // The system user is Navidrome's admin; nobody may act as it through the gateway
             SubsonicResponses.error(response, format, SubsonicResponses.NOT_AUTHORIZED, "Not available in Spexify");
             return;
@@ -179,7 +182,7 @@ public class SubsonicGateway {
             SubsonicResponses.error(response, format, SubsonicResponses.NOT_AUTHORIZED, "Not available in Spexify");
             return;
         }
-        forward(request, response, endpoint, parameters, format, user.username());
+        forward(request, response, endpoint, parameters, format, user);
     }
 
     private @Nullable Authenticated authenticate(final HttpServletRequest request, final Map<String, String[]> parameters,
@@ -212,7 +215,7 @@ public class SubsonicGateway {
                 SubsonicResponses.error(response, format, SubsonicResponses.INVALID_API_KEY, "Invalid API key");
                 return null;
             }
-            return checked(user, format, response);
+            return checked(user, user.shownUsername(), format, response);
         }
         if (username == null || (password == null && (token == null || salt == null))) {
             SubsonicResponses.error(response, format, SubsonicResponses.MISSING_PARAMETER, "Required parameter is missing");
@@ -231,15 +234,16 @@ public class SubsonicGateway {
             return null;
         }
         throttle.succeeded(username);
-        return checked(user, format, response);
+        // Apps take a playlist for the user's own when its owner is the username they logged in with
+        return checked(user, username, format, response);
     }
 
-    private @Nullable Authenticated checked(final AppUser user, final String format, final HttpServletResponse response) throws IOException {
+    private @Nullable Authenticated checked(final AppUser user, final String username, final String format, final HttpServletResponse response) throws IOException {
         if (!accessChecker.hasAccess(user.getSubject())) {
             SubsonicResponses.error(response, format, SubsonicResponses.NOT_AUTHORIZED, "You no longer have access to Spexify");
             return null;
         }
-        return new Authenticated(user.getUsername());
+        return new Authenticated(user.getNavidromeUsername(), username);
     }
 
     private @Nullable Authenticated bearer(final String token, final String format, final HttpServletResponse response) throws IOException {
@@ -253,8 +257,7 @@ public class SubsonicGateway {
                 SubsonicResponses.error(response, format, SubsonicResponses.NOT_AUTHORIZED, "You have no access to Spexify");
                 return null;
             }
-            callerService.record(caller);
-            return new Authenticated(caller.username());
+            return new Authenticated(callerService.record(caller).getNavidromeUsername(), caller.username());
         } catch (final JwtException e) {
             SubsonicResponses.error(response, format, SubsonicResponses.WRONG_CREDENTIALS, "Invalid token");
             return null;
@@ -262,12 +265,15 @@ public class SubsonicGateway {
     }
 
     private void forward(final HttpServletRequest request, final HttpServletResponse response, final String endpoint,
-                         final Map<String, String[]> parameters, final String format, final String username) throws IOException {
+                         final Map<String, String[]> parameters, final String format, final Authenticated user) throws IOException {
+        final String username = user.navidromeUsername();
         final Map<String, List<String>> forwarded = new LinkedHashMap<>();
 
         parameters.forEach((key, values) -> {
             if (!AUTH_PARAMETERS.contains(key.toLowerCase(Locale.ROOT))) {
-                forwarded.put(key, List.of(values));
+                forwarded.put(key, "username".equalsIgnoreCase(key)
+                        ? Arrays.stream(values).map(value -> usernames.toNavidrome(value, user.username(), username)).toList()
+                        : List.of(values));
             }
         });
         forwarded.put("u", List.of(username));
@@ -314,13 +320,24 @@ public class SubsonicGateway {
             return;
         }
 
+        final String activity = endpoint.toLowerCase(Locale.ROOT);
+        final boolean named = NavidromeUsernames.ENDPOINTS.contains(activity);
+
         response.setStatus(upstream.statusCode());
         for (final String header : RESPONSE_HEADERS) {
+            if (named && HttpHeaders.CONTENT_LENGTH.equals(header)) {
+                continue;
+            }
             upstream.headers().firstValue(header).ifPresent(value -> response.setHeader(header, value));
         }
 
-        final String activity = endpoint.toLowerCase(Locale.ROOT);
-
+        if (named) {
+            try (InputStream in = upstream.body()) {
+                response.getOutputStream().write(usernames.toShown(in.readAllBytes(), !"json".equals(format) && !"jsonp".equals(format),
+                        username, user.username()));
+            }
+            return;
+        }
         if (!listeners.isEmpty() && SubsonicActivityListener.ENDPOINTS.contains(activity)) {
             // A small answer: read it whole to see whether Navidrome accepted the change before telling the listeners
             final byte[] body;
@@ -348,6 +365,10 @@ public class SubsonicGateway {
         }
     }
 
-    private record Authenticated(String username) {
+    /**
+     * @param navidromeUsername the name Navidrome knows the user by
+     * @param username          the username the user logged in with, for what they are shown
+     */
+    private record Authenticated(String navidromeUsername, String username) {
     }
 }

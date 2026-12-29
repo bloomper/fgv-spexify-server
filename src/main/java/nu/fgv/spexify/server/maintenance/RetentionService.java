@@ -59,7 +59,7 @@ public class RetentionService {
 
         for (final AppUser user : users) {
             try {
-                navidrome.deleteUser(user.getUsername());
+                navidrome.deleteUser(user.getNavidromeUsername());
                 userRepository.delete(user);
             } catch (final IOException e) {
                 log.warn("Could not delete {} from Navidrome; kept until the next run", user.getUuid(), e);

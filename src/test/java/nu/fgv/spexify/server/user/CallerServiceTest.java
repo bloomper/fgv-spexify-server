@@ -185,4 +185,49 @@ class CallerServiceTest {
         assertThat(existing.getDisplayName()).isEqualTo("Lisa Lyssnare");
         assertThat(existing.getLastSeenAt()).isEqualTo(clock.instant());
     }
+
+    @Test
+    void aNewUsernameLeavesNavidromesNameAloneAndIsRememberedForTheApps() {
+        final AppUser lisa = user("s-1", "lisa@spexify.test");
+        final String navidromeUsername = lisa.getNavidromeUsername();
+
+        service.record(new Caller("s-1", "lisa.ny@spexify.test", "Lisa", Set.of(Role.USER), false));
+
+        assertThat(lisa.getUsername()).isEqualTo("lisa.ny@spexify.test");
+        assertThat(lisa.getNavidromeUsername()).isEqualTo(navidromeUsername);
+        assertThat(lisa.loginUsernames()).containsExactlyInAnyOrder("lisa.ny@spexify.test", "lisa@spexify.test");
+
+        // And back again
+        service.record(new Caller("s-1", "Lisa@spexify.test", "Lisa", Set.of(Role.USER), false));
+        assertThat(lisa.loginUsernames()).containsExactlyInAnyOrder("Lisa@spexify.test", "lisa.ny@spexify.test");
+    }
+
+    @Test
+    void aUsernameSomeoneElseIsRecordedWithIsTakenOverWithNothingElseOfTheirs() {
+        final AppUser stale = user("s-old", "lisa@spexify.test");
+
+        when(repository.findBySubject("s-new")).thenReturn(Optional.empty());
+
+        final AppUser created = service.record(new Caller("s-new", "lisa@spexify.test", "Lisa", Set.of(Role.USER), false));
+
+        assertThat(created).isNotSameAs(stale);
+        assertThat(created.getUsername()).isEqualTo("lisa@spexify.test");
+        assertThat(created.getNavidromeUsername()).isNotEqualTo(stale.getNavidromeUsername());
+        assertThat(stale.getUsername()).isNull();
+        assertThat(stale.shownUsername()).isEqualTo("lisa@spexify.test");
+        verify(repository).saveAndFlush(stale);
+    }
+
+    private AppUser user(final String subject, final String username) {
+        final AppUser user = new AppUser();
+
+        user.setId(1L);
+        user.setSubject(subject);
+        user.setUsername(username);
+        user.setDisplayName("Lisa");
+        user.setLastSeenAt(clock.instant());
+        lenient().when(repository.findBySubject(subject)).thenReturn(Optional.of(user));
+        lenient().when(repository.findByUsername(username)).thenReturn(Optional.of(user));
+        return user;
+    }
 }

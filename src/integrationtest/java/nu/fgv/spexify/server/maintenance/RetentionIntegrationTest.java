@@ -59,19 +59,21 @@ class RetentionIntegrationTest extends AbstractIntegrationTest {
         final String password = created.path("appPasswordCreate.password").entity(String.class).get();
 
         assertThat(subsonic("createPlaylist", username, password, Map.of("name", "Favoriter")).path("status").asString()).isEqualTo("ok");
+        final String navidromeUsername = jdbcClient.sql("SELECT navidrome_username FROM app_user WHERE username = :u").param("u", username).query(String.class).single();
+
         graphQl(ADMIN).document("{ me { username } }").execute().path("me.username").hasValue();
         jdbcClient.sql("UPDATE app_user SET last_seen_at = :t WHERE username = :u")
                 .param("t", Timestamp.from(Instant.now().atOffset(ZoneOffset.UTC).minusMonths(37).toInstant()))
                 .param("u", username)
                 .update();
-        assertThat(navidromeUsers()).contains(username);
+        assertThat(navidromeUsers()).contains(navidromeUsername);
 
         assertThat(jobs.run(MaintenanceJob.RETENTION)).isTrue();
         assertThat(jobs.lastRun(MaintenanceJob.RETENTION)).hasValueSatisfying(run -> assertThat(run.succeeded()).isTrue());
 
         assertThat(jdbcClient.sql("SELECT username FROM app_user").query(String.class).list()).doesNotContain(username).contains(ADMIN);
         assertThat(jdbcClient.sql("SELECT COUNT(*) FROM app_password").query(Long.class).single()).isZero();
-        assertThat(navidromeUsers()).doesNotContain(username);
+        assertThat(navidromeUsers()).doesNotContain(navidromeUsername);
         assertThat(subsonic("ping", username, password, Map.of()).path("error").path("code").asInt()).isEqualTo(40);
     }
 

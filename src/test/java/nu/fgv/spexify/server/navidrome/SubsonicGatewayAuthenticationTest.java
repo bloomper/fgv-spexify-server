@@ -20,6 +20,7 @@ import nu.fgv.spexify.server.apppassword.AppPasswordService;
 import nu.fgv.spexify.server.apppassword.LoginThrottle;
 import nu.fgv.spexify.server.user.AccessChecker;
 import nu.fgv.spexify.server.user.AppUser;
+import nu.fgv.spexify.server.user.AppUserRepository;
 import nu.fgv.spexify.server.user.CallerService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -34,6 +35,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.io.IOException;
 import java.util.List;
@@ -75,6 +77,8 @@ class SubsonicGatewayAuthenticationTest {
     private JwtDecoder jwtDecoder;
     @Mock
     private JwtAuthenticationConverter jwtAuthenticationConverter;
+    @Mock
+    private AppUserRepository userRepository;
     private SubsonicGateway gateway;
     private AppUser lisa;
 
@@ -89,10 +93,12 @@ class SubsonicGatewayAuthenticationTest {
 
     @BeforeEach
     void setUp() throws IOException {
-        gateway = new SubsonicGateway(navidrome, appPasswordService, accessChecker, throttle, callerService, jwtDecoder, jwtAuthenticationConverter, java.util.List.of());
+        gateway = new SubsonicGateway(navidrome, appPasswordService, accessChecker, throttle, callerService, jwtDecoder, jwtAuthenticationConverter, java.util.List.of(),
+                new NavidromeUsernames(userRepository, JsonMapper.builder().build()));
         lisa = new AppUser();
         lisa.setSubject("s-lisa");
         lisa.setUsername("lisa");
+        lisa.setNavidromeUsername("nd-lisa");
         lenient().doThrow(new IOException("down")).when(navidrome).ensureUser(anyString());
         lenient().when(accessChecker.hasAccess("s-lisa")).thenReturn(true);
     }
@@ -110,7 +116,7 @@ class SubsonicGatewayAuthenticationTest {
 
         assertThat(call(request("ping", Map.of("u", "lisa", "p", "enc:68656d6c696774")))).contains(UNAVAILABLE);
         verify(throttle).succeeded("lisa");
-        verify(navidrome).ensureUser("lisa");
+        verify(navidrome).ensureUser("nd-lisa");
     }
 
     @Test
@@ -119,6 +125,7 @@ class SubsonicGatewayAuthenticationTest {
 
         system.setSubject("s-system");
         system.setUsername("Spexify-System");
+        system.setNavidromeUsername("Spexify-System");
         when(navidrome.systemUser()).thenReturn("spexify-system");
         when(accessChecker.hasAccess("s-system")).thenReturn(true);
         when(appPasswordService.verifyPassword("Spexify-System", "hemligt", null, null)).thenReturn(Optional.of(system));
@@ -198,8 +205,11 @@ class SubsonicGatewayAuthenticationTest {
         when(jwtDecoder.decode("token")).thenReturn(jwt);
         when(jwtAuthenticationConverter.convert(jwt)).thenReturn(new JwtAuthenticationToken(jwt, List.of(new SimpleGrantedAuthority("ROLE_fgv-spexify_USER"))));
 
+        when(callerService.record(any())).thenReturn(lisa);
+
         assertThat(call(request)).contains(UNAVAILABLE);
         verify(callerService).record(any());
+        verify(navidrome).ensureUser("nd-lisa");
     }
 
     @Test

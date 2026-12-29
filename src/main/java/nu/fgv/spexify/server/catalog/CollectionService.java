@@ -28,6 +28,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -45,7 +46,8 @@ import java.util.stream.Collectors;
  * Collections of albums, like Spexflix's collections of videos.
  *
  * <p>Listeners see a collection when at least one of its albums is listed, and only its listed albums. EDITOR creates
- * and changes collections; removing one is a permanent delete and therefore ADMIN's. The albums stay.</p>
+ * and changes collections, moves them to the trash and restores them; a collection in the trash is shown nowhere else.
+ * Only ADMIN deletes one there for good. The albums stay.</p>
  *
  * @author Anders Jacobsson
  * @since 1.0
@@ -61,19 +63,24 @@ public class CollectionService {
     private final CatalogService catalogService;
     private final CallerService callerService;
     private final AuditService auditService;
+    private final Clock clock;
 
     public CollectionService(final AlbumCollectionRepository repository, final AlbumRepository albumRepository,
                              final CatalogService catalogService, final CallerService callerService,
-                             final AuditService auditService) {
+                             final AuditService auditService, final Clock clock) {
         this.repository = repository;
         this.albumRepository = albumRepository;
         this.catalogService = catalogService;
         this.callerService = callerService;
         this.auditService = auditService;
+        this.clock = clock;
     }
 
-    private static boolean visible(final Album album, final Caller caller) {
-        return caller.isEditor() ? !album.isTrashed() : album.isListed();
+    /**
+     * An album deleted for good leaves its place in the list empty.
+     */
+    private static boolean visible(final @Nullable Album album, final Caller caller) {
+        return album != null && (caller.isEditor() ? !album.isTrashed() : album.isListed());
     }
 
     private static @Nullable String blankToNull(final @Nullable String value, final int max) {
@@ -90,18 +97,18 @@ public class CollectionService {
         return new CollectionDto(collection.getUuid(), collection.getTitle(), collection.getDescription(),
                 collection.getAlbums().stream().filter(album -> visible(album, caller))
                         .map(album -> catalogService.toDto(album, caller)).toList(),
-                collection.getCreatedAt(), collection.getLastModifiedAt());
+                collection.getTrashedAt(), collection.getCreatedAt(), collection.getLastModifiedAt());
     }
 
     /**
-     * Listeners get the collections with a listed album; EDITOR gets every collection.
+     * Listeners get the collections with a listed album; EDITOR gets every collection outside the trash.
      */
     @Transactional(readOnly = true)
     public List<CollectionDto> collections() {
         final Caller caller = callerService.current();
 
         caller.requireUser();
-        return repository.findAllByOrderByTitleAsc().stream()
+        return repository.findByTrashedAtIsNullOrderByTitleAsc().stream()
                 .map(collection -> toDto(collection, caller))
                 .filter(collection -> caller.isEditor() || !collection.albums().isEmpty())
                 .toList();
@@ -113,6 +120,7 @@ public class CollectionService {
 
         caller.requireUser();
         return repository.findByUuid(id)
+                .filter(collection -> !collection.isTrashed())
                 .map(collection -> toDto(collection, caller))
                 .filter(collection -> caller.isEditor() || !collection.albums().isEmpty())
                 .orElse(null);
@@ -162,19 +170,69 @@ public class CollectionService {
 
         final AlbumCollection collection = find(id);
 
+        if (collection.isTrashed()) {
+            throw new BadRequestException("error.collection.trashed");
+        }
         apply(collection, input);
         auditService.record("UPDATE", "COLLECTION", collection.getUuid(), StoredText.of("audit.collection.update", collection.getTitle()));
         return toDto(collection, caller);
     }
 
+    /**
+     * EDITOR. The collections in the trash, the latest first.
+     */
+    @Transactional(readOnly = true)
+    public List<CollectionDto> trashed() {
+        final Caller caller = callerService.current();
+
+        caller.requireEditor();
+        return repository.findByTrashedAtIsNotNullOrderByTrashedAtDesc().stream().map(collection -> toDto(collection, caller)).toList();
+    }
+
+    /**
+     * EDITOR. Moves a collection to the trash, or restores it with the albums it had.
+     */
+    @Transactional
+    public CollectionDto trash(final UUID id, final boolean trashed) {
+        final Caller caller = callerService.current();
+
+        caller.requireEditor();
+
+        final AlbumCollection collection = find(id);
+
+        collection.setTrashedAt(trashed ? clock.instant() : null);
+        auditService.record(trashed ? "TRASH" : "RESTORE", "COLLECTION", collection.getUuid(),
+                StoredText.of(trashed ? "audit.collection.trash" : "audit.collection.restore", collection.getTitle()));
+        return toDto(collection, caller);
+    }
+
+    /**
+     * ADMIN. Only a collection in the trash.
+     */
     @Transactional
     public void delete(final UUID id) {
         callerService.current().requireAdmin();
 
         final AlbumCollection collection = find(id);
 
-        repository.delete(collection);
+        if (!collection.isTrashed()) {
+            throw new BadRequestException("error.collection.notTrashed");
+        }
+        delete(collection);
+    }
+
+    /**
+     * ADMIN. Deletes every collection in the trash.
+     */
+    @Transactional
+    public void emptyTrash() {
+        callerService.current().requireAdmin();
+        repository.findByTrashedAtIsNotNullOrderByTrashedAtDesc().forEach(this::delete);
+    }
+
+    private void delete(final AlbumCollection collection) {
         auditService.record("DELETE", "COLLECTION", collection.getUuid(), StoredText.of("audit.collection.delete", collection.getTitle()));
+        repository.delete(collection);
     }
 
     private void apply(final AlbumCollection collection, final CollectionInput input) {
@@ -194,6 +252,8 @@ public class CollectionService {
         collection.setTitle(title);
         collection.setDescription(blankToNull(input.description(), MAX_DESCRIPTION));
         collection.getAlbums().clear();
+        // The rows go before the new ones come: moved one by one, an album would for a moment be in the collection twice
+        repository.flush();
         ids.forEach(albumId -> collection.getAlbums().add(albums.get(albumId)));
     }
 
@@ -202,7 +262,7 @@ public class CollectionService {
     }
 
     public record CollectionDto(UUID id, String title, @Nullable String description, List<AlbumDto> albums,
-                                Instant createdAt, @Nullable Instant lastModifiedAt) {
+                                @Nullable Instant trashedAt, Instant createdAt, @Nullable Instant lastModifiedAt) {
     }
 
     public record CollectionRefDto(UUID id, String title) {

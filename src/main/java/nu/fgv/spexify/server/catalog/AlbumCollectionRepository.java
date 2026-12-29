@@ -33,8 +33,13 @@ public interface AlbumCollectionRepository extends JpaRepository<AlbumCollection
 
     Optional<AlbumCollection> findByUuid(UUID uuid);
 
-    List<AlbumCollection> findAllByOrderByTitleAsc();
+    List<AlbumCollection> findByTrashedAtIsNullOrderByTitleAsc();
 
-    @Query("SELECT DISTINCT c FROM AlbumCollection c JOIN c.albums a WHERE a.uuid IN :albumIds ORDER BY c.title ASC")
+    List<AlbumCollection> findByTrashedAtIsNotNullOrderByTrashedAtDesc();
+
+    /**
+     * The collections outside the trash that hold any of the albums.
+     */
+    @Query("SELECT DISTINCT c FROM AlbumCollection c JOIN c.albums a WHERE c.trashedAt IS NULL AND a.uuid IN :albumIds ORDER BY c.title ASC")
     List<AlbumCollection> findContaining(@Param("albumIds") Collection<UUID> albumIds);
 }

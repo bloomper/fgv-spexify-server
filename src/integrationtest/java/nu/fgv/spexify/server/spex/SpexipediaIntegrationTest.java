@@ -220,6 +220,46 @@ class SpexipediaIntegrationTest extends AbstractIntegrationTest {
     }
 
     @Test
+    void spexarkivetReadsTheTracksOfNumbersAndNothingElse() {
+        final String document = "query($numbers: [ID!]!) { archiveTracks(numberIds: $numbers) { numberId trackId trackTitle albumId albumTitle } }";
+        final String archive = serviceToken("fgv-archive-service");
+
+        linkToTheNumber();
+        // An entry of the discography for the same number, without audio, is left out
+        final String withoutAudio = graphQl(EDITOR).document("""
+                        mutation($album: ID!) { trackAdd(albumId: $album, input: {discNumber: 1, trackNumber: 2, title: "Ouvertyr", lyricsSynced: false}) { id } }""")
+                .variable("album", albumId).execute()
+                .path("trackAdd.id").entity(String.class).get();
+
+        graphQl(EDITOR).document("mutation($id: ID!, $number: ID) { trackSetNumber(id: $id, numberId: $number) { id } }")
+                .variables(Map.of("id", withoutAudio, "number", NUMBER_ID)).execute().errors().verify();
+        graphQl(EDITOR).document("mutation($id: ID!) { trackPublish(id: $id, published: true) { id } }").variable("id", withoutAudio).execute().errors().verify();
+        graphQlWithToken(archive).document(document).variable("numbers", List.of(NUMBER_ID, SPEX_ID)).execute()
+                .path("archiveTracks").entityList(Object.class).hasSize(1)
+                .path("archiveTracks[0].numberId").entity(String.class).isEqualTo(NUMBER_ID)
+                .path("archiveTracks[0].trackId").entity(String.class).isEqualTo(trackId)
+                .path("archiveTracks[0].trackTitle").entity(String.class).isEqualTo("Ouvertyr")
+                .path("archiveTracks[0].albumId").entity(String.class).isEqualTo(albumId)
+                .path("archiveTracks[0].albumTitle").hasValue();
+
+        for (final String token : List.of(token(EDITOR), token(ADMIN), spexflixServiceToken(), serviceToken(SPEXIPEDIA_SERVICE))) {
+            expectError(graphQlWithToken(token).document(document).variable("numbers", List.of(NUMBER_ID)).execute(), "FORBIDDEN");
+        }
+        expectError(graphQlWithToken(archive).document("{ albums { id } }").execute(), "FORBIDDEN");
+        expectError(graphQlWithToken(archive).document(LINKS).variables(Map.of("spex", List.of(SPEX_ID), "numbers", List.of())).execute(), "FORBIDDEN");
+        expectError(graphQlWithToken(archive).document("query($ids: [ID!]!) { tracksByIds(ids: $ids) { id } }").variable("ids", List.of(trackId)).execute(), "FORBIDDEN");
+
+        // Not in the trash, and not of an unpublished album
+        graphQl(EDITOR).document("mutation($id: ID!) { trackTrash(id: $id) { id } }").variable("id", trackId).execute().errors().verify();
+        graphQlWithToken(archive).document(document).variable("numbers", List.of(NUMBER_ID)).execute()
+                .path("archiveTracks").entityList(Object.class).hasSize(0);
+        graphQl(EDITOR).document("mutation($id: ID!) { trackRestore(id: $id) { id } }").variable("id", trackId).execute().errors().verify();
+        graphQl(EDITOR).document("mutation($id: ID!) { albumPublish(id: $id, published: false) { id } }").variable("id", albumId).execute().errors().verify();
+        graphQlWithToken(archive).document(document).variable("numbers", List.of(NUMBER_ID)).execute()
+                .path("archiveTracks").entityList(Object.class).hasSize(0);
+    }
+
+    @Test
     void spexipediaNotifiesWithItsServiceAccountOnly() {
         notify(serviceToken(SPEXIPEDIA_SERVICE)).expectStatus().isAccepted();
         notify(token(ADMIN)).expectStatus().isForbidden();

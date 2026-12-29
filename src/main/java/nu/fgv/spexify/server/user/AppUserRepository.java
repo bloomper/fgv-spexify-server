@@ -17,8 +17,11 @@
 package nu.fgv.spexify.server.user;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,6 +39,16 @@ public interface AppUserRepository extends JpaRepository<AppUser, Long> {
     Optional<AppUser> findBySubject(String subject);
 
     Optional<AppUser> findByUsername(String username);
+
+    /**
+     * Those who had the username before, for apps that still log in with it.
+     */
+    @Query("SELECT u FROM AppUser u JOIN u.formerUsernames f WHERE f = :username ORDER BY u.id")
+    List<AppUser> findByFormerUsername(@Param("username") String username);
+
+    Optional<AppUser> findByNavidromeUsername(String navidromeUsername);
+
+    List<AppUser> findByNavidromeUsernameIn(Collection<String> navidromeUsernames);
 
     List<AppUser> findAllByOrderByLastSeenAtDesc();
 

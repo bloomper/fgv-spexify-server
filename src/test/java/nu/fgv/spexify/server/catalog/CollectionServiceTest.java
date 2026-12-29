@@ -27,7 +27,9 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.access.AccessDeniedException;
 
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,6 +38,7 @@ import static nu.fgv.spexify.server.util.TestUuids.uuid;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -49,6 +52,8 @@ import static org.mockito.Mockito.when;
  */
 @ExtendWith(MockitoExtension.class)
 class CollectionServiceTest {
+
+    private static final Instant NOW = Instant.parse("2026-12-29T12:00:00Z");
 
     @Mock
     private AlbumCollectionRepository repository;
@@ -74,7 +79,8 @@ class CollectionServiceTest {
 
     @BeforeEach
     void setUp() {
-        service = new CollectionService(repository, albumRepository, catalogService, callerService, auditService);
+        service = new CollectionService(repository, albumRepository, catalogService, callerService, auditService,
+                Clock.fixed(NOW, ZoneOffset.UTC));
         lenient().when(callerService.current()).thenReturn(TestCallers.listener());
     }
 
@@ -89,7 +95,7 @@ class CollectionServiceTest {
         some.getAlbums().addAll(List.of(hidden, listed));
         none.setTitle("Tom");
         none.getAlbums().add(hidden);
-        when(repository.findAllByOrderByTitleAsc()).thenReturn(List.of(some, none));
+        when(repository.findByTrashedAtIsNullOrderByTitleAsc()).thenReturn(List.of(some, none));
         when(catalogService.toDto(any(), any())).thenAnswer(invocation -> {
             final Album album = invocation.getArgument(0);
 
@@ -119,12 +125,16 @@ class CollectionServiceTest {
     }
 
     @Test
-    void listenersCannotChangeCollectionsAndEditorsCannotDeleteThem() {
+    void listenersCannotChangeCollectionsAndEditorsCannotDeleteThemForGood() {
         final var input = new CollectionService.CollectionInput("Alla år", null, List.of());
 
         assertThatThrownBy(() -> service.create(input)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.trash(uuid(1), true)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.trash(uuid(1), false)).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.trashed()).isInstanceOf(AccessDeniedException.class);
         when(callerService.current()).thenReturn(TestCallers.editor());
         assertThatThrownBy(() -> service.delete(uuid(1))).isInstanceOf(AccessDeniedException.class);
+        assertThatThrownBy(() -> service.emptyTrash()).isInstanceOf(AccessDeniedException.class);
         verify(repository, never()).save(any());
     }
 
@@ -158,5 +168,57 @@ class CollectionServiceTest {
         assertThat(collection.getDescription()).isNull();
         assertThat(collection.getAlbums()).containsExactly(second, first);
         verify(auditService).record(any(), any(), any(), any());
+    }
+
+    @Test
+    void aCollectionInTheTrashIsShownNowhereElseUntilItIsRestoredWithItsAlbums() {
+        final Album album = album(1, true);
+        final AlbumCollection collection = new AlbumCollection();
+
+        collection.setTitle("Alla år");
+        collection.getAlbums().add(album);
+        when(callerService.current()).thenReturn(TestCallers.editor());
+        when(repository.findByUuid(uuid(50))).thenReturn(Optional.of(collection));
+
+        assertThat(service.trash(uuid(50), true).trashedAt()).isEqualTo(NOW);
+        assertThat(service.collection(uuid(50))).isNull();
+        assertThatThrownBy(() -> service.update(uuid(50), new CollectionService.CollectionInput("Nytt namn", null, List.of())))
+                .isInstanceOf(BadRequestException.class).hasMessageContaining("error.collection.trashed");
+
+        assertThat(service.trash(uuid(50), false).trashedAt()).isNull();
+        assertThat(service.collection(uuid(50))).isNotNull();
+        assertThat(collection.getAlbums()).containsExactly(album);
+        verify(auditService).record(eq("TRASH"), eq("COLLECTION"), eq(collection.getUuid()), any());
+        verify(auditService).record(eq("RESTORE"), eq("COLLECTION"), eq(collection.getUuid()), any());
+    }
+
+    @Test
+    void adminsDeleteOnlyCollectionsInTheTrash() {
+        final AlbumCollection collection = new AlbumCollection();
+
+        collection.setTitle("Alla år");
+        when(callerService.current()).thenReturn(TestCallers.admin());
+        when(repository.findByUuid(uuid(50))).thenReturn(Optional.of(collection));
+
+        assertThatThrownBy(() -> service.delete(uuid(50))).isInstanceOf(BadRequestException.class).hasMessageContaining("error.collection.notTrashed");
+        verify(repository, never()).delete(any());
+
+        collection.setTrashedAt(NOW);
+        service.delete(uuid(50));
+        verify(repository).delete(collection);
+    }
+
+    @Test
+    void emptyingTheTrashDeletesTheCollectionsInIt() {
+        final AlbumCollection collection = new AlbumCollection();
+
+        collection.setTitle("Alla år");
+        when(callerService.current()).thenReturn(TestCallers.admin());
+        when(repository.findByTrashedAtIsNotNullOrderByTrashedAtDesc()).thenReturn(List.of(collection));
+
+        service.emptyTrash();
+
+        verify(repository).delete(collection);
+        verify(auditService).record(eq("DELETE"), eq("COLLECTION"), eq(collection.getUuid()), any());
     }
 }

@@ -45,7 +45,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class SpexipediaClientTest {
 
-    private final WireMockServer spexipedia = new WireMockServer(options().dynamicPort().http2PlainDisabled(true));
+    // Bound to 127.0.0.1: bound to every address, it may get a port that another program listens on there, which then
+    // gets the requests
+    private final WireMockServer spexipedia = new WireMockServer(options().bindAddress("127.0.0.1").dynamicPort().http2PlainDisabled(true));
     private SpexipediaClient client;
 
     @BeforeEach

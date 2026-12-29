@@ -27,6 +27,7 @@ import org.springframework.graphql.data.method.annotation.MutationMapping;
 import org.springframework.graphql.data.method.annotation.QueryMapping;
 import org.springframework.stereotype.Controller;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
@@ -53,6 +54,11 @@ public class AppPasswordGraphqlApi {
     @QueryMapping
     public List<ApiKeyDto> apiKeys() {
         return service.apiKeys();
+    }
+
+    @QueryMapping
+    public @Nullable Instant appLoginLockedUntil() {
+        return service.lockedUntil().orElse(null);
     }
 
     @QueryMapping

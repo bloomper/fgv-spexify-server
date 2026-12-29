@@ -19,6 +19,7 @@ package nu.fgv.spexify.server.catalog;
 import nu.fgv.spexify.server.catalog.CatalogDtos.AlbumDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.AlbumInput;
 import nu.fgv.spexify.server.catalog.CatalogDtos.CategoryDto;
+import nu.fgv.spexify.server.catalog.CatalogDtos.NumberTrackDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.SearchResultDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.TrackDto;
 import nu.fgv.spexify.server.catalog.CatalogDtos.TrackInput;
@@ -54,10 +55,12 @@ public class CatalogGraphqlApi {
     private final VideoLinkService videoLinkService;
     private final BulkPublisher bulkPublisher;
     private final AlbumRestructuring restructuring;
+    private final CollectionService collectionService;
 
     public CatalogGraphqlApi(final CatalogService service, final BrowseService browseService, final SpexService spexService,
                              final VideoLinkService videoLinkService, final BulkPublisher bulkPublisher,
-                             final AlbumRestructuring restructuring) {
+                             final AlbumRestructuring restructuring, final CollectionService collectionService) {
+        this.collectionService = collectionService;
         this.restructuring = restructuring;
         this.service = service;
         this.bulkPublisher = bulkPublisher;
@@ -141,6 +144,11 @@ public class CatalogGraphqlApi {
     @QueryMapping
     public List<TrackRefDto> spexTracks(@Argument final List<UUID> spexIds) {
         return service.spexTracks(spexIds);
+    }
+
+    @QueryMapping
+    public List<NumberTrackDto> archiveTracks(@Argument final List<UUID> numberIds) {
+        return service.archiveTracks(numberIds);
     }
 
     @QueryMapping
@@ -296,6 +304,7 @@ public class CatalogGraphqlApi {
 
     @MutationMapping
     public @Nullable Void trashEmpty() {
+        collectionService.emptyTrash();
         service.trashEmpty();
         return null;
     }
