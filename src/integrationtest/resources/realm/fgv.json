@@ -380,6 +380,15 @@
           "clientRole": true,
           "containerId": "90e179a1-7165-4088-a147-9a455f8148ac",
           "attributes": {}
+        },
+        {
+          "id": "ddc0baf9-3d6d-5d21-bb7d-2be3a425043b",
+          "name": "MEDIA",
+          "description": "Spexgram's and Spexflix's service accounts: the spex a user's spexare was active in",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "90e179a1-7165-4088-a147-9a455f8148ac",
+          "attributes": {}
         }
       ],
       "admin-cli": [],
@@ -538,6 +547,15 @@
           "id": "7d9593ca-9b9b-4273-b835-fd701e9bc6bc",
           "name": "ADMIN",
           "description": "Administers Spexify",
+          "composite": false,
+          "clientRole": true,
+          "containerId": "122c172e-1fbc-4566-8d09-60cfe9721c33",
+          "attributes": {}
+        },
+        {
+          "id": "0ed2ada3-b41c-49cb-8f1a-0c6f0bbb1767",
+          "name": "ARCHIVE",
+          "description": "Spexarkiv's service account: which published tracks are recordings of given numbers",
           "composite": false,
           "clientRole": true,
           "containerId": "122c172e-1fbc-4566-8d09-60cfe9721c33",
@@ -1059,6 +1077,9 @@
         "default-roles-fgv"
       ],
       "clientRoles": {
+        "fgv-spexregister": [
+          "MEDIA"
+        ],
         "realm-management": [
           "view-users",
           "view-clients"
@@ -1096,6 +1117,9 @@
         ],
         "fgv-spexipedia": [
           "SYNC"
+        ],
+        "fgv-spexregister": [
+          "MEDIA"
         ]
       },
       "notBefore": 0,
@@ -1122,6 +1146,9 @@
         ],
         "fgv-spexipedia": [
           "SYNC"
+        ],
+        "fgv-spexregister": [
+          "MEDIA"
         ]
       },
       "notBefore": 0,
@@ -1148,6 +1175,9 @@
         ],
         "fgv-spexipedia": [
           "SYNC"
+        ],
+        "fgv-spexify": [
+          "ARCHIVE"
         ]
       },
       "notBefore": 0,
@@ -1496,6 +1526,24 @@
         "roles": [
           "IMPORT"
         ]
+      },
+      {
+        "client": "fgv-spexgram-service",
+        "roles": [
+          "MEDIA"
+        ]
+      },
+      {
+        "client": "fgv-spexflix-service",
+        "roles": [
+          "MEDIA"
+        ]
+      },
+      {
+        "client": "fgv-spexify-service",
+        "roles": [
+          "MEDIA"
+        ]
       }
     ],
     "fgv-revival": [
@@ -1558,6 +1606,12 @@
       }
     ],
     "fgv-spexify": [
+      {
+        "client": "fgv-archive-service",
+        "roles": [
+          "ARCHIVE"
+        ]
+      },
       {
         "client": "fgv-spexflix-service",
         "roles": [
