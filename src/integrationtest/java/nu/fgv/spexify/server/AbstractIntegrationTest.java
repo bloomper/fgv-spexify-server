@@ -279,6 +279,54 @@ public abstract class AbstractIntegrationTest {
     }
 
     /**
+     * A user with {@code USER}, for a test that changes or deletes them.
+     */
+    protected static void createSpexifyUser(final String email) {
+        try (Keycloak admin = KEYCLOAK.getKeycloakAdminClient()) {
+            createUser(admin.realm(REALM), email, "Byter", List.of("USER"));
+        }
+    }
+
+    /**
+     * Gives a user's account another address, as an administrator does in Keycloak or on Medlemskap's page.
+     */
+    protected static void changeEmail(final String email, final String changed) {
+        try (Keycloak admin = KEYCLOAK.getKeycloakAdminClient()) {
+            final RealmResource realm = admin.realm(REALM);
+            final UserRepresentation user = realm.users().searchByEmail(email, true).getFirst();
+
+            user.setEmail(changed);
+            user.setUsername(changed);
+            realm.users().get(user.getId()).update(user);
+        }
+        TOKENS.clear();
+    }
+
+    protected static void deleteUser(final String email) {
+        try (Keycloak admin = KEYCLOAK.getKeycloakAdminClient()) {
+            final RealmResource realm = admin.realm(REALM);
+
+            realm.users().delete(realm.users().searchByEmail(email, true).getFirst().getId()).close();
+        }
+        TOKENS.clear();
+    }
+
+    /**
+     * Runs something while Navidrome does not answer. The gateway waits for a stream as long as it takes, so nothing may
+     * be asked of it meanwhile.
+     */
+    protected static void whileNavidromeIsDown(final Runnable work) {
+        final String id = NAVIDROME.getContainerId();
+
+        NAVIDROME.getDockerClient().pauseContainerCmd(id).exec();
+        try {
+            work.run();
+        } finally {
+            NAVIDROME.getDockerClient().unpauseContainerCmd(id).exec();
+        }
+    }
+
+    /**
      * The client roles a user has on {@code fgv-spexify}, or empty when the user does not exist.
      */
     protected static List<String> spexifyRoles(final String email) {
@@ -449,7 +497,7 @@ public abstract class AbstractIntegrationTest {
     void resetState() throws IOException {
         spexregisterUp();
         jdbcClient.sql("SET FOREIGN_KEY_CHECKS = 0").update();
-        for (final String table : List.of("import_key", "audit_entry", "track_listening", "album_listening", "score_sync", "lyrics_revision", "api_key", "app_password", "track_person", "track", "album_spex", "album_collection_album", "album_collection", "album", "upload_session", "app_user", "spexipedia_category")) {
+        for (final String table : List.of("import_key", "audit_entry", "track_listening", "album_listening", "score_sync", "lyrics_revision", "api_key", "app_password", "app_user_former_username", "track_person", "track", "album_spex", "album_collection_album", "album_collection", "album", "upload_session", "app_user", "spexipedia_category")) {
             jdbcClient.sql("TRUNCATE TABLE " + table).update();
         }
         jdbcClient.sql("SET FOREIGN_KEY_CHECKS = 1").update();

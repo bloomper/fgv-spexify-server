@@ -188,7 +188,7 @@ public class ListeningService implements SubsonicActivityListener {
 
     @Override
     public void accepted(final String username, final String endpoint, final Map<String, String[]> parameters) {
-        transactionTemplate.executeWithoutResult(_ -> userRepository.findByUsername(username).ifPresent(user -> {
+        transactionTemplate.executeWithoutResult(_ -> userRepository.findByNavidromeUsername(username).ifPresent(user -> {
             switch (endpoint) {
                 case "setrating" -> {
                     final Integer rating = parseInt(values(parameters, "rating").stream().findFirst().orElse(null));
@@ -284,26 +284,38 @@ public class ListeningService implements SubsonicActivityListener {
 
     /**
      * Copies every user's ratings, likes and plays from Navidrome. A user Navidrome cannot answer for is skipped and
-     * tried again the next night.
+     * tried again the next night. So is one it has nothing at all of while the copy has something: what the user takes
+     * back passes the gateway and is taken back in the copy too, so Navidrome has lost them, e.g. with its database.
      */
     public void sync() {
         int synced = 0;
 
         for (final AppUser user : userRepository.findAll()) {
-            if (user.getUsername().equalsIgnoreCase(navidrome.systemUser())) {
+            if (user.getNavidromeUsername().equalsIgnoreCase(navidrome.systemUser())) {
                 continue;
             }
             try {
-                final List<NavidromeClient.SongState> songs = navidrome.songStates(user.getUsername());
-                final List<NavidromeClient.AlbumState> albums = navidrome.albumStates(user.getUsername());
+                final List<NavidromeClient.SongState> songs = navidrome.songStates(user.getNavidromeUsername());
+                final List<NavidromeClient.AlbumState> albums = navidrome.albumStates(user.getNavidromeUsername());
 
+                if (songs.isEmpty() && albums.isEmpty() && hasCopies(user)) {
+                    log.warn("Navidrome has nothing of {}; what was copied before is kept", user.getUuid());
+                    continue;
+                }
                 transactionTemplate.executeWithoutResult(_ -> replace(user, songs, albums));
                 synced++;
             } catch (final IOException e) {
-                log.warn("Could not copy what {} listened to from Navidrome: {}", user.getUsername(), e.getMessage());
+                log.warn("Could not copy what {} listened to from Navidrome: {}", user.getUuid(), e.getMessage());
             }
         }
         log.info("Copied ratings, likes and plays of {} users from Navidrome", synced);
+    }
+
+    private boolean hasCopies(final AppUser user) {
+        return trackListeningRepository.findByUserId(user.getId()).stream()
+                .anyMatch(state -> state.getRating() != null || state.getLikedAt() != null || state.getPlayCount() > 0)
+                || albumListeningRepository.findByUserId(user.getId()).stream()
+                .anyMatch(state -> state.getRating() != null || state.getLikedAt() != null);
     }
 
     private void replace(final AppUser user, final List<NavidromeClient.SongState> songs, final List<NavidromeClient.AlbumState> albums) {

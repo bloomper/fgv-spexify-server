@@ -124,6 +124,9 @@ App passwords and API keys are created by the user in Spexify Web, under _My app
 * It refuses what changes the library or users, e.g. ``startScan``, ``createUser``, ``createShare``, ``jukeboxControl`` and the podcast and radio operations: those are done in Spexify Web.
 * It forwards the rest to Navidrome with the user in the ``Remote-User`` header and the authentication parameters removed.
 Navidrome creates the user the first time.
+The user's name there is not their username but one that never changes (their id, or for users from before that, the address they had), so stars, playlists, plays and the queue stay theirs when their address changes in Keycloak; in Navidrome's answers (a playlist's ``owner``, for instance) the gateway puts usernames back.
+* Apps may go on logging in with an address the user had before, together with an app password of theirs.
+An address another account has now leads to that account only with that account's app passwords.
 
 Errors are answered in the Subsonic format (``f=json`` or XML), as apps expect.
 Stars, playlists and play counts live in Navidrome, per user.

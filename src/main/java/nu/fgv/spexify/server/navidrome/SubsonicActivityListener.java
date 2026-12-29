@@ -35,7 +35,7 @@ public interface SubsonicActivityListener {
     /**
      * Called after Navidrome accepted the request. Must not throw.
      *
-     * @param username   who made the request
+     * @param username   who made the request, by the name Navidrome knows them by
      * @param endpoint   one of {@link #ENDPOINTS}
      * @param parameters the request's parameters
      */

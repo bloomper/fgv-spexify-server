@@ -35,9 +35,11 @@ import org.springframework.util.StringUtils;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * App passwords and API keys: creating, listing and revoking one's own, revoking anyone's as admin, and checking them
@@ -125,7 +127,7 @@ public class AppPasswordService {
         password.setCreatedAt(clock.instant());
         passwordRepository.save(password);
         accessChecker.forget(user.getSubject());
-        return new AppPasswordCreatedDto(toDto(password, settingsService.current().getAppPasswordExpiryMonths()), plain, user.getUsername());
+        return new AppPasswordCreatedDto(toDto(password, settingsService.current().getAppPasswordExpiryMonths()), plain, user.shownUsername());
     }
 
     /**
@@ -153,11 +155,14 @@ public class AppPasswordService {
     }
 
     /**
-     * When the lock-out of the caller's own username in apps ends, or empty when it is not locked out.
+     * When the lock-out of the caller's own username in apps ends, or of one they had before, which their apps may
+     * still use; empty when none is locked out.
      */
     @Transactional
     public Optional<Instant> lockedUntil() {
-        return throttle.usernameLockedUntil(currentUser().getUsername());
+        return currentUser().loginUsernames().stream()
+                .flatMap(username -> throttle.usernameLockedUntil(username).stream())
+                .max(Comparator.naturalOrder());
     }
 
     @Transactional
@@ -211,10 +216,10 @@ public class AppPasswordService {
     public List<UserSummaryDto> users() {
         callerService.current().requireAdmin();
         return userRepository.findAllByOrderByLastSeenAtDesc().stream()
-                .map(user -> new UserSummaryDto(user.getUuid(), user.getUsername(), user.getDisplayName(), user.getLastSeenAt(),
+                .map(user -> new UserSummaryDto(user.getUuid(), user.shownUsername(), user.getDisplayName(), user.getLastSeenAt(),
                         passwordRepository.countByUserIdAndRevokedAtIsNull(user.getId()),
                         apiKeyRepository.countByUserIdAndRevokedAtIsNull(user.getId()),
-                        throttle.isUsernameLocked(user.getUsername())))
+                        user.loginUsernames().stream().anyMatch(throttle::isUsernameLocked)))
                 .toList();
     }
 
@@ -229,36 +234,38 @@ public class AppPasswordService {
 
         passwordRepository.findByUserIdAndRevokedAtIsNullOrderByCreatedAtDesc(user.getId()).forEach(password -> password.setRevokedAt(now));
         apiKeyRepository.findByUserIdAndRevokedAtIsNullOrderByCreatedAtDesc(user.getId()).forEach(apiKey -> apiKey.setRevokedAt(now));
-        auditService.record("REVOKE", "USER", userId, StoredText.of("audit.user.revokeAppPasswords", user.getUsername()));
+        auditService.record("REVOKE", "USER", userId, StoredText.of("audit.user.revokeAppPasswords", user.shownUsername()));
     }
 
     @Transactional(readOnly = true)
     public void unlock(final UUID userId) {
         callerService.current().requireAdmin();
-        throttle.unlock(userRepository.findByUuid(userId).orElseThrow(() -> new ResourceNotFoundException("error.user.notFound", userId)).getUsername());
+        userRepository.findByUuid(userId).orElseThrow(() -> new ResourceNotFoundException("error.user.notFound", userId))
+                .loginUsernames().forEach(throttle::unlock);
     }
 
     // ---------------------------------------------------------------------------------------------------- dtos
 
     /**
      * Checks a username with a password ({@code p}) or token and salt ({@code t}, {@code s}) against the user's app
-     * passwords that are neither revoked nor expired.
+     * passwords that are neither revoked nor expired. An app may go on logging in with a username its user had before,
+     * also when someone else has it now: the password, which is random, says whose app it is.
      *
      * @return the user, or empty when nothing matches
      */
     @Transactional
     public Optional<AppUser> verifyPassword(final String username, final @Nullable String password,
                                             final @Nullable String token, final @Nullable String salt) {
-        final Optional<AppUser> user = userRepository.findByUsername(username);
+        return Stream.concat(userRepository.findByUsername(username).stream(), userRepository.findByFormerUsername(username).stream())
+                .filter(user -> verify(user, password, token, salt))
+                .findFirst();
+    }
 
-        if (user.isEmpty()) {
-            return Optional.empty();
-        }
-
+    private boolean verify(final AppUser user, final @Nullable String password, final @Nullable String token, final @Nullable String salt) {
         final int months = settingsService.current().getAppPasswordExpiryMonths();
         final Instant now = clock.instant();
 
-        for (final AppPassword candidate : passwordRepository.findByUserIdAndRevokedAtIsNullOrderByCreatedAtDesc(user.get().getId())) {
+        for (final AppPassword candidate : passwordRepository.findByUserIdAndRevokedAtIsNullOrderByCreatedAtDesc(user.getId())) {
             if (candidate.expiresAt(months).isBefore(now)) {
                 continue;
             }
@@ -272,11 +279,11 @@ public class AppPasswordService {
                 if (candidate.getLastUsedAt() == null || candidate.getLastUsedAt().plus(LAST_USED_RESOLUTION).isBefore(now)) {
                     candidate.setLastUsedAt(now);
                 }
-                seen(user.get(), now);
-                return user;
+                seen(user, now);
+                return true;
             }
         }
-        return Optional.empty();
+        return false;
     }
 
     @Transactional
